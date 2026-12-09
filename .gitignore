@@ -4,6 +4,7 @@
 !.env.example
 
 # editors and OS
+.github/
 .idea/
 .vscode/
 .DS_Store
