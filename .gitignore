@@ -1,0 +1,29 @@
+# env and secrets
+.env
+.env.*
+!.env.example
+
+# editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.sqlite3
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django
+backend/media/
+backend/staticfiles/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.log
+EOF
