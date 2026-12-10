@@ -60,17 +60,17 @@ class StaffUpdateSerializer(StaffSerializer):
 
 
 class LoginSerializer(serializers.Serializer):
-    identifier = serializers.CharField(
-        help_text='Username or email address.',
+    username = serializers.CharField(
         max_length=150,
+        help_text='Username or email address of the account.',
     )
     password = serializers.CharField(write_only=True, style={'input_type': 'password'})
 
     def validate(self, attrs):
-        identifier = attrs['identifier'].strip()
+        username = attrs['username'].strip()
         user = (
-            User.objects.filter(username__iexact=identifier).first()
-            or User.objects.filter(email__iexact=identifier).first()
+            User.objects.filter(username__iexact=username).first()
+            or User.objects.filter(email__iexact=username).first()
         )
         self.user = user
 

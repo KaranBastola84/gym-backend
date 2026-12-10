@@ -52,7 +52,7 @@ class LoginView(APIView):
         if not serializer.is_valid():
             record_login_activity(
                 getattr(serializer, 'user', None),
-                request.data.get('identifier'),
+                request.data.get('username'),
                 LoginActivity.Action.FAILED,
                 request,
             )
