@@ -1,4 +1,5 @@
 # env and secrets
+docs
 .env
 .env.*
 !.env.example
