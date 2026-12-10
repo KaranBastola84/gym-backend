@@ -3,6 +3,8 @@ from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework import exceptions
 from rest_framework.authentication import TokenAuthentication, get_authorization_header
 
+from core.tenancy import activate_tenant
+
 
 class ActiveTokenAuthentication(TokenAuthentication):
     """Reject tokens of deactivated users immediately."""
@@ -22,7 +24,9 @@ class ActiveTokenAuthentication(TokenAuthentication):
             key = key.decode()
         except UnicodeError:
             raise exceptions.AuthenticationFailed(_('Invalid token header.'))
-        return self.authenticate_credentials(key)
+        user, token = self.authenticate_credentials(key)
+        activate_tenant(user.tenant)
+        return user, token
 
     def authenticate_credentials(self, key):
         user, token = super().authenticate_credentials(key)

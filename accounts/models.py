@@ -17,6 +17,13 @@ class User(AbstractUser):
 
     email = models.EmailField('email address', unique=True)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STAFF)
+    tenant = models.ForeignKey(
+        'core.Tenant',
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name='users',
+    )
 
     objects = UserManager()
 
@@ -41,6 +48,13 @@ class LoginActivity(models.Model):
         on_delete=models.SET_NULL,
         related_name='login_activity',
     )
+    tenant = models.ForeignKey(
+        'core.Tenant',
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name='login_activity',
+    )
     identifier = models.CharField(max_length=150, blank=True)
     action = models.CharField(max_length=10, choices=Action.choices)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
@@ -50,6 +64,7 @@ class LoginActivity(models.Model):
     class Meta:
         ordering = ['-created_at']
         verbose_name_plural = 'login activity'
+        indexes = [models.Index(fields=['tenant', '-created_at'])]
 
     def __str__(self):
         return f'{self.identifier or self.user} - {self.action} at {self.created_at:%Y-%m-%d %H:%M}'

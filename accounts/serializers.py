@@ -50,9 +50,17 @@ class StaffCreateSerializer(serializers.ModelSerializer):
         password_validation.validate_password(value)
         return value
 
+    def validate(self, attrs):
+        if self.context['request'].user.tenant is None:
+            raise serializers.ValidationError(
+                'This account is not attached to a tenant.', code='tenant_not_set'
+            )
+        return attrs
+
     def create(self, validated_data):
         password = validated_data.pop('password')
-        return User.objects.create_user(password=password, **validated_data)
+        tenant = self.context['request'].user.tenant
+        return User.objects.create_user(password=password, tenant=tenant, **validated_data)
 
 
 class StaffUpdateSerializer(StaffSerializer):

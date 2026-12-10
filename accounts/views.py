@@ -2,14 +2,18 @@ from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import filters, serializers, status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.exceptions import DomainError
+from core.permissions import IsAdminRole
+from core.tenancy import get_current_tenant
+
 from .models import LoginActivity, User
-from .permissions import IsAdminRole
 from .serializers import (
     LoginActivitySerializer,
     LoginResponseSerializer,
@@ -33,6 +37,7 @@ def client_ip(request):
 def record_login_activity(user, identifier, action, request):
     LoginActivity.objects.create(
         user=user,
+        tenant=user.tenant if user else get_current_tenant(),
         identifier=(identifier or '')[:150],
         action=action,
         ip_address=client_ip(request),
@@ -56,7 +61,7 @@ class LoginView(APIView):
                 LoginActivity.Action.FAILED,
                 request,
             )
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            raise ValidationError(serializer.errors)
 
         user = serializer.validated_data['user']
         token, _ = Token.objects.get_or_create(user=user)
@@ -125,7 +130,7 @@ class StaffViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'put', 'head', 'options']
 
     def get_queryset(self):
-        queryset = User.objects.order_by('date_joined')
+        queryset = User.objects.filter(tenant=self.request.user.tenant).order_by('date_joined')
         role = self.request.query_params.get('role')
         if role in User.Role.values:
             queryset = queryset.filter(role=role)
@@ -155,9 +160,9 @@ class StaffViewSet(viewsets.ModelViewSet):
     def deactivate(self, request, pk=None):
         user = self.get_object()
         if user == request.user:
-            return Response(
-                {'detail': 'You cannot deactivate your own account.'},
-                status=status.HTTP_400_BAD_REQUEST,
+            raise DomainError(
+                'You cannot deactivate your own account.',
+                code='self_deactivation_not_allowed',
             )
         user.is_active = False
         user.save(update_fields=['is_active'])
@@ -191,7 +196,7 @@ class LoginHistoryView(APIView):
 
     @extend_schema(responses=LoginActivitySerializer(many=True))
     def get(self, request):
-        queryset = LoginActivity.objects.select_related('user')
+        queryset = LoginActivity.objects.filter(tenant=request.user.tenant).select_related('user')
         username = request.query_params.get('username')
         if username:
             queryset = queryset.filter(
