@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     'core.apps.CoreConfig',
     'accounts.apps.AccountsConfig',
     'members.apps.MembersConfig',
+    'plans.apps.PlansConfig',
+    'platform_api.apps.PlatformApiConfig',
     'rest_framework',
     'rest_framework.authtoken',
     'drf_spectacular',
@@ -65,8 +67,26 @@ REST_FRAMEWORK = {
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Gym CMS API',
-    'DESCRIPTION': 'API documentation for Gym CMS.',
+    'DESCRIPTION': (
+        'API documentation for Gym CMS.\n\n'
+        '**How to try it**\n\n'
+        '1. Call `POST /api/accounts/auth/login/` with a username or email and a password.\n'
+        '2. Click **Authorize** and paste the returned `token` (no prefix needed).\n'
+        '3. Call any other endpoint. The gym is taken from your account.\n\n'
+        'Platform endpoints (`/api/platform/...`) accept only a Django superuser.'
+    ),
     'VERSION': '1.0.0',
+    'TAGS': [
+        {'name': 'Auth', 'description': 'Log in, log out, own profile and password.'},
+        {'name': 'Staff', 'description': "A gym's staff accounts. Admins only."},
+        {'name': 'Audit', 'description': 'Login, logout and failed-login history.'},
+        {'name': 'Members', 'description': "A gym's members. Staff and admins."},
+        {'name': 'Plans', 'description': "A gym's membership plans. Everyone reads; admins write."},
+        {
+            'name': 'Platform',
+            'description': 'Gyms and accounts across the whole platform. Platform owner only.',
+        },
+    ],
 }
 
 MIDDLEWARE = [

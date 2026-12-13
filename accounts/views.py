@@ -1,6 +1,10 @@
 from django.db.models import Q
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import filters, serializers, status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.authtoken.models import Token
@@ -27,6 +31,36 @@ from .serializers import (
 )
 
 
+ROLE_Parameter = OpenApiParameter(
+    'role',
+    str,
+    enum=list(User.Role.values),
+    description='Only accounts with this role.',
+)
+ACTIVE_Parameter = OpenApiParameter(
+    'is_active',
+    str,
+    enum=['true', 'false'],
+    description='Only active or inactive accounts.',
+)
+STAFF_SEARCH_Parameter = OpenApiParameter(
+    'search',
+    str,
+    description='Match username, email, first name or last name.',
+)
+LOGIN_HISTORY_Parameters = [
+    OpenApiParameter('username', str, description='Match username or tried identifier.'),
+    OpenApiParameter(
+        'action',
+        str,
+        enum=list(LoginActivity.Action.values),
+        description='Only this kind of activity.',
+    ),
+    OpenApiParameter('date_from', str, description='Inclusive start date (YYYY-MM-DD).'),
+    OpenApiParameter('date_to', str, description='Inclusive end date (YYYY-MM-DD).'),
+]
+
+
 def client_ip(request):
     forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
     if forwarded:
@@ -45,6 +79,7 @@ def record_login_activity(user, identifier, action, request):
     )
 
 
+@extend_schema(tags=['Auth'])
 class LoginView(APIView):
     """Log in with username or email and password."""
 
@@ -71,6 +106,7 @@ class LoginView(APIView):
         return Response(LoginResponseSerializer({'token': token.key, 'user': user}).data)
 
 
+@extend_schema(tags=['Auth'])
 class LogoutView(APIView):
     """Revoke the current token."""
 
@@ -83,6 +119,7 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema(tags=['Auth'])
 class MeView(APIView):
     """Read or update the signed-in user's own profile."""
 
@@ -98,6 +135,7 @@ class MeView(APIView):
         return Response(serializer.data)
 
 
+@extend_schema(tags=['Auth'])
 class ChangePasswordView(APIView):
     """Users change their own password. The old token is replaced."""
 
@@ -117,6 +155,20 @@ class ChangePasswordView(APIView):
         return Response(LoginResponseSerializer({'token': token.key, 'user': user}).data)
 
 
+@extend_schema(tags=['Staff'])
+@extend_schema_view(
+    list=extend_schema(
+        summary='List staff accounts',
+        description='Accounts of the signed-in admin\'s gym only.',
+        parameters=[STAFF_SEARCH_Parameter, ROLE_Parameter, ACTIVE_Parameter],
+    ),
+    create=extend_schema(summary='Create a staff account'),
+    retrieve=extend_schema(summary='Get one staff account'),
+    partial_update=extend_schema(summary='Edit a staff account'),
+    deactivate=extend_schema(summary='Deactivate a staff account'),
+    activate=extend_schema(summary='Activate a staff account'),
+    reset_password=extend_schema(summary='Set a new password for a staff account'),
+)
 class StaffViewSet(viewsets.ModelViewSet):
     """Admins create, edit, deactivate and reset staff accounts.
 
@@ -130,7 +182,11 @@ class StaffViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'put', 'head', 'options']
 
     def get_queryset(self):
-        queryset = User.objects.filter(tenant=self.request.user.tenant).order_by('date_joined')
+        user = getattr(self.request, 'user', None)
+        tenant_id = getattr(user, 'tenant_id', None)
+        if tenant_id is None:
+            return User.objects.none()
+        queryset = User.objects.filter(tenant_id=tenant_id).order_by('date_joined')
         role = self.request.query_params.get('role')
         if role in User.Role.values:
             queryset = queryset.filter(role=role)
@@ -189,12 +245,18 @@ class StaffViewSet(viewsets.ModelViewSet):
         return Response({'detail': 'Password has been reset.'})
 
 
+@extend_schema(tags=['Audit'])
 class LoginHistoryView(APIView):
     """Admins search login activity by user, action and date."""
 
     permission_classes = [IsAuthenticated, IsAdminRole]
 
-    @extend_schema(responses=LoginActivitySerializer(many=True))
+    @extend_schema(
+        summary='List login activity',
+        description='Latest 500 login, logout and failed-login events of this gym.',
+        parameters=LOGIN_HISTORY_Parameters,
+        responses=LoginActivitySerializer(many=True),
+    )
     def get(self, request):
         queryset = LoginActivity.objects.filter(tenant=request.user.tenant).select_related('user')
         username = request.query_params.get('username')

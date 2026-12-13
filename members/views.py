@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -13,7 +13,35 @@ from .serializers import (
     MemberUpdateSerializer,
 )
 
+SEARCH_Parameter = OpenApiParameter(
+    'search',
+    str,
+    description='Match name, phone or member code.',
+)
+STATUS_Parameter = OpenApiParameter(
+    'status',
+    str,
+    enum=list(selectors.STATUS_CHOICES),
+    default='active',
+    description='Which members to list. Detail and archive work on any status.',
+)
 
+
+@extend_schema(tags=['Members'])
+@extend_schema_view(
+    list=extend_schema(
+        summary='List members',
+        description='Members of the signed-in user\'s gym. Archived members are hidden by default.',
+        parameters=[SEARCH_Parameter, STATUS_Parameter],
+    ),
+    retrieve=extend_schema(
+        summary='Get one member',
+        description='Returns the member with any status, including archived.',
+    ),
+    create=extend_schema(summary='Register a member'),
+    partial_update=extend_schema(summary='Edit a member'),
+    archive=extend_schema(summary='Archive a member'),
+)
 class MemberViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
