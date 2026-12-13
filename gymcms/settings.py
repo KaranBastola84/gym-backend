@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'core.apps.CoreConfig',
     'accounts.apps.AccountsConfig',
+    'members.apps.MembersConfig',
     'rest_framework',
     'rest_framework.authtoken',
     'drf_spectacular',

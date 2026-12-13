@@ -1,0 +1,176 @@
+from datetime import timedelta
+
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from django.test import TestCase
+
+from accounts.models import User
+from core.models import Tenant
+from members.models import Member
+
+PASSWORD = 'Str0ng-Pass-9931'
+
+
+class MemberApiTests(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name='Gym A', slug='gym-a')
+        self.other_tenant = Tenant.objects.create(name='Gym B', slug='gym-b')
+        self.admin = self.make_user('admin-a', self.tenant, User.Role.ADMIN)
+        self.staff = self.make_user('staff-a', self.tenant)
+        self.other_admin = self.make_user('admin-b', self.other_tenant, User.Role.ADMIN)
+        self.client = self.client_for(self.admin)
+        self.staff_client = self.client_for(self.staff)
+
+    def make_user(self, username, tenant, role=User.Role.STAFF):
+        return User.objects.create_user(
+            username=username,
+            email=f'{username}@example.com',
+            password=PASSWORD,
+            role=role,
+            tenant=tenant,
+        )
+
+    def client_for(self, user):
+        client = APIClient()
+        response = client.post(
+            '/api/accounts/auth/login/',
+            {'username': user.username, 'password': PASSWORD},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        client.credentials(HTTP_AUTHORIZATION=f'Bearer {response.data["token"]}')
+        return client
+
+    def register(self, **overrides):
+        payload = {'full_name': 'Sita Sharma', 'phone': '9800000001'}
+        payload.update(overrides)
+        return self.staff_client.post('/api/members/', payload, format='json')
+
+    def test_staff_registers_member(self):
+        response = self.register(date_of_birth='1998-04-12', gender=Member.Gender.FEMALE)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data['member_code'].startswith('M-'))
+        self.assertEqual(response.data['join_date'], timezone.localdate().isoformat())
+        self.assertEqual(response.data['status'], 'active')
+
+        member = Member.all_objects.get(pk=response.data['id'])
+        self.assertEqual(member.tenant, self.tenant)
+        self.assertEqual(member.created_by, self.staff)
+
+    def test_member_codes_are_unique_and_sequential(self):
+        first = self.register(full_name='One', phone='9800000001')
+        second = self.register(full_name='Two', phone='9800000002')
+
+        self.assertNotEqual(first.data['member_code'], second.data['member_code'])
+        self.assertEqual(second.data['member_code'], 'M-000002')
+
+    def test_member_needs_a_phone(self):
+        response = self.staff_client.post(
+            '/api/members/', {'full_name': 'No Phone'}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('phone', response.data['errors'])
+
+    def test_future_birth_date_is_rejected(self):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        response = self.register(date_of_birth=tomorrow.isoformat())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('date_of_birth', response.data['errors'])
+
+    def test_list_returns_only_needed_fields(self):
+        self.register()
+
+        response = self.client.get('/api/members/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), {'count', 'next', 'previous', 'results'})
+        self.assertEqual(
+            set(response.data['results'][0]),
+            {'id', 'member_code', 'full_name', 'phone', 'status'},
+        )
+
+    def test_search_by_name_phone_and_code(self):
+        created = self.register(full_name='Ram Thapa', phone='9812345678')
+
+        by_name = self.client.get('/api/members/', {'search': 'ram thapa'})
+        by_phone = self.client.get('/api/members/', {'search': '9812345678'})
+        by_code = self.client.get('/api/members/', {'search': created.data['member_code']})
+
+        self.assertEqual(by_name.data['count'], 1)
+        self.assertEqual(by_phone.data['count'], 1)
+        self.assertEqual(by_code.data['count'], 1)
+
+    def test_archive_keeps_the_member_but_hides_it_by_default(self):
+        created = self.register()
+        member_id = created.data['id']
+
+        response = self.client.post(f'/api/members/{member_id}/archive/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(response.data['archived_at'])
+        self.assertEqual(response.data['status'], 'archived')
+        self.assertEqual(Member.all_objects.filter(pk=member_id).count(), 1)
+
+        default_list = self.client.get('/api/members/')
+        archived_list = self.client.get('/api/members/', {'status': 'archived'})
+        detail = self.client.get(f'/api/members/{member_id}/')
+
+        self.assertEqual(default_list.data['count'], 0)
+        self.assertEqual(archived_list.data['count'], 1)
+        self.assertEqual(detail.status_code, 200)
+
+    def test_staff_can_edit_a_member(self):
+        created = self.register()
+
+        response = self.staff_client.patch(
+            f'/api/members/{created.data["id"]}/',
+            {'phone': '9800011111'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['phone'], '9800011111')
+
+    def test_other_gym_member_is_not_found(self):
+        other_client = self.client_for(self.other_admin)
+        other_member = other_client.post(
+            '/api/members/',
+            {'full_name': 'Bina Karki', 'phone': '9866666666'},
+            format='json',
+        ).data
+
+        detail = self.client.get(f'/api/members/{other_member["id"]}/')
+        archive = self.client.post(f'/api/members/{other_member["id"]}/archive/')
+        listing = self.client.get('/api/members/')
+
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(detail.data['code'], 'not_found')
+        self.assertEqual(archive.status_code, 404)
+        self.assertEqual(listing.data['count'], 0)
+
+    def test_delete_is_not_allowed(self):
+        created = self.register()
+
+        response = self.client.delete(f'/api/members/{created.data["id"]}/')
+
+        self.assertEqual(response.status_code, 405)
+
+    def test_user_without_a_gym_cannot_register_members(self):
+        tenantless = User.objects.create_user(
+            username='no-gym',
+            email='no-gym@example.com',
+            password=PASSWORD,
+        )
+        client = self.client_for(tenantless)
+
+        response = client.post(
+            '/api/members/', {'full_name': 'Lost Person', 'phone': '9800000000'}, format='json'
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['code'], 'tenant_not_set')
+        self.assertEqual(Member.all_objects.count(), 0)
