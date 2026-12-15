@@ -83,6 +83,10 @@ SPECTACULAR_SETTINGS = {
         'Platform endpoints (`/api/platform/...`) accept only a Django superuser.'
     ),
     'VERSION': '1.0.0',
+    'ENUM_NAME_OVERRIDES': {
+        'PaymentMethod': 'payments.models.Payment.Method',
+        'AttendanceMethod': 'attendance.models.Attendance.Method',
+    },
     'TAGS': [
         {'name': 'Auth', 'description': 'Log in, log out, own profile and password.'},
         {'name': 'Staff', 'description': "A gym's staff accounts. Admins only."},

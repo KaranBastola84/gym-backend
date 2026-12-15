@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from members.models import Member
@@ -8,6 +9,7 @@ from .models import Membership
 
 
 class MembershipStatusMixin:
+
     def _status_info(self, obj):
         return selectors.effective_status(
             obj,
@@ -16,6 +18,7 @@ class MembershipStatusMixin:
             grace_days=self.context['grace_days'],
         )
 
+    @extend_schema_field(serializers.CharField)
     def get_status(self, obj):
         return self._status_info(obj)['status']
 
@@ -74,12 +77,15 @@ class MembershipDetailSerializer(MembershipStatusMixin, serializers.ModelSeriali
         ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.BooleanField)
     def get_in_grace(self, obj):
         return self._status_info(obj)['in_grace']
 
+    @extend_schema_field(serializers.IntegerField)
     def get_grace_days_left(self, obj):
         return self._status_info(obj)['grace_days_left']
 
+    @extend_schema_field(serializers.DictField())
     def get_invoice(self, obj):
         invoice = self.context.get('invoice')
         if invoice is None or invoice.membership_id != obj.pk:
