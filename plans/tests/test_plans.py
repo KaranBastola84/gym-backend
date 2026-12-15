@@ -113,15 +113,18 @@ class PlanApiTests(TestCase):
         yearly = self.create_plan(name='Yearly', duration_days=365)
         self.client.post(f'/api/plans/{yearly.data["id"]}/deactivate/')
 
-        by_name = self.client.get('/api/plans/', {'search': 'year'})
+        by_name = self.client.get('/api/plans/', {'search': 'month'})
         active = self.client.get('/api/plans/')
         inactive = self.client.get('/api/plans/', {'status': 'inactive'})
+        all_plans = self.client.get('/api/plans/', {'status': 'all', 'search': 'year'})
 
         self.assertEqual(by_name.data['count'], 1)
+        self.assertEqual(by_name.data['results'][0]['name'], 'Monthly')
         self.assertEqual(active.data['count'], 1)
         self.assertEqual(active.data['results'][0]['name'], 'Monthly')
         self.assertEqual(inactive.data['count'], 1)
         self.assertEqual(inactive.data['results'][0]['name'], 'Yearly')
+        self.assertEqual(all_plans.data['count'], 1)
 
     def test_admin_edits_a_plan(self):
         created = self.create_plan()
@@ -194,6 +197,7 @@ class PlanApiTests(TestCase):
             username='no-gym',
             email='no-gym@example.com',
             password=PASSWORD,
+            role=User.Role.ADMIN,
         )
         client = self.client_for(tenantless)
 

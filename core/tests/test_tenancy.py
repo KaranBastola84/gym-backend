@@ -1,5 +1,5 @@
 from django.db import connection, models
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
 from accounts.authentication import ActiveTokenAuthentication
@@ -135,7 +135,7 @@ class TenantIsolationTests(TestCase):
         self.assertEqual({row['identifier'] for row in response.data}, {'staff-a'})
 
 
-class TenantScopedModelTests(TestCase):
+class TenantScopedModelTests(TransactionTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
