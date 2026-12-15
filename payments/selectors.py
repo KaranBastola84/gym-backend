@@ -69,7 +69,9 @@ def list_refunds(*, tenant, payment_id=None):
 
 def get_membership_invoice(*, membership):
     return (
-        Invoice.objects.filter(membership=membership)
+        Invoice.all_objects.filter(
+            tenant=membership.tenant, membership=membership
+        )
         .select_related('member')
         .order_by('-id')
         .first()
