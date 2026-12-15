@@ -11,7 +11,7 @@ from accounts.models import User
 from audit.models import AuditLog
 from core.models import Tenant
 from members.models import Member
-from payments.models import Invoice, Payment
+from payments.models import Invoice, Payment, Refund
 from payments.services import create_membership_invoice
 from plans.models import Plan
 
@@ -366,6 +366,39 @@ class PaymentApiTests(PaymentTestMixin, TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['code'], 'refund_exceeds_payment')
+
+    def test_refunds_cannot_exceed_paid_minus_earlier_refunds(self):
+        payment = self.pay('500.00').data
+
+        first = self.client.post(
+            f'/api/payments/{payment["id"]}/refund/',
+            {'amount': '300.00', 'reason': 'First'},
+            format='json',
+        )
+        over = self.client.post(
+            f'/api/payments/{payment["id"]}/refund/',
+            {'amount': '300.00', 'reason': 'Too much'},
+            format='json',
+        )
+        rest = self.client.post(
+            f'/api/payments/{payment["id"]}/refund/',
+            {'amount': '200.00', 'reason': 'Rest'},
+            format='json',
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(over.status_code, 400)
+        self.assertEqual(over.data['code'], 'refund_exceeds_payment')
+        self.assertEqual(rest.status_code, 201)
+        self.assertEqual(
+            sum(
+                Refund.all_objects.filter(payment_id=payment['id']).values_list(
+                    'amount', flat=True
+                ),
+                Decimal('0.00'),
+            ),
+            Decimal('500.00'),
+        )
 
     def test_full_refund_waives_remaining_due(self):
         payment = self.pay('800.00').data

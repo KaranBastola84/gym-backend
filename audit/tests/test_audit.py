@@ -1,8 +1,11 @@
+from django.contrib.admin.sites import AdminSite
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from audit.admin import AuditLogAdmin
 from audit.models import AuditLog
+from audit.serializers import AuditLogSerializer
 from audit.services import record_audit
 from core.models import Tenant
 
@@ -113,6 +116,50 @@ class AuditApiTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_audit_admin_is_insert_only(self):
+        admin = AuditLogAdmin(AuditLog, AdminSite())
+
+        self.assertFalse(admin.has_add_permission(None))
+        self.assertFalse(admin.has_change_permission(None))
+        self.assertFalse(admin.has_delete_permission(None))
+
+    def test_audit_serializer_is_read_only(self):
+        serializer = AuditLogSerializer()
+
+        for name, field in serializer.fields.items():
+            self.assertTrue(field.read_only, name)
+
+    def test_admin_filters_by_actor_action_and_date_range(self):
+        from django.utils import timezone
+
+        record_audit(
+            actor=self.admin,
+            action=AuditLog.Action.PAYMENT,
+            entity_type=AuditLog.Entity.PAYMENT,
+            entity_id='1',
+        )
+        record_audit(
+            actor=self.staff,
+            action=AuditLog.Action.CREATE,
+            entity_type=AuditLog.Entity.PLAN,
+            entity_id='2',
+        )
+        today = timezone.localdate().isoformat()
+
+        response = self.client.get(
+            '/api/audit-logs/',
+            {
+                'actor': 'admin-a',
+                'action': 'payment',
+                'date_from': today,
+                'date_to': today,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(response.data['results'][0]['entity_id'], '1')
+
     def test_audit_entries_cannot_be_edited_or_deleted(self):
         entry = record_audit(
             actor=self.admin,
@@ -122,10 +169,12 @@ class AuditApiTests(TestCase):
         )
 
         patch = self.client.patch(f'/api/audit-logs/{entry.id}/', {}, format='json')
+        put = self.client.put(f'/api/audit-logs/{entry.id}/', {}, format='json')
         delete = self.client.delete(f'/api/audit-logs/{entry.id}/')
         create = self.client.post('/api/audit-logs/', {}, format='json')
 
         self.assertEqual(patch.status_code, 405)
+        self.assertEqual(put.status_code, 405)
         self.assertEqual(delete.status_code, 405)
         self.assertEqual(create.status_code, 405)
         self.assertTrue(AuditLog.objects.filter(pk=entry.id).exists())
