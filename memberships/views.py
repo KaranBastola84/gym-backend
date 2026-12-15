@@ -53,7 +53,9 @@ EXPIRING_Parameters = [
     ),
     renew=extend_schema(
         summary='Renew a membership',
-        description='Starts the day after the old expiry (also in grace), or today when late (FR-15).',
+        description=(
+            'Starts the day after the old expiry (also in grace), or today when late (FR-15).'
+        ),
     ),
     upgrade=extend_schema(
         summary='Upgrade a membership',
