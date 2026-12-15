@@ -6,6 +6,7 @@ from rest_framework.response import Response
 
 from . import selectors, services
 from .serializers import (
+    MemberCreateResponseSerializer,
     MemberCreateSerializer,
     MemberDetailSerializer,
     MemberListSerializer,
@@ -79,16 +80,23 @@ class MemberViewSet(
             return MemberDetailSerializer
         return MemberCreateSerializer
 
-    @extend_schema(request=MemberCreateSerializer, responses={201: MemberDetailSerializer})
+    @extend_schema(
+        request=MemberCreateSerializer,
+        responses={201: MemberCreateResponseSerializer},
+    )
     def create(self, request, *args, **kwargs):
         serializer = MemberCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         member = services.register_member(
             data=serializer.validated_data, user=request.user
         )
-        return Response(
-            MemberDetailSerializer(member).data, status=status.HTTP_201_CREATED
+        warning = services.duplicate_phone_warning(
+            tenant=member.tenant, phone=member.phone, exclude_member_id=member.pk
         )
+        response = MemberCreateResponseSerializer(
+            member, context={'warning': warning}
+        )
+        return Response(response.data, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=MemberUpdateSerializer, responses=MemberDetailSerializer)
     def partial_update(self, request, *args, **kwargs):

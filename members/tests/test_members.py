@@ -68,6 +68,31 @@ class MemberApiTests(TestCase):
         self.assertEqual(member.tenant, self.tenant)
         self.assertEqual(member.created_by, self.staff)
 
+    def test_duplicate_phone_returns_warning_but_saves_member(self):
+        first = self.register(full_name='First Person', phone='9800000001')
+
+        second = self.register(full_name='Second Person', phone='9800000001')
+
+        self.assertEqual(second.status_code, 201)
+        self.assertEqual(
+            Member.all_objects.filter(tenant=self.tenant, phone='9800000001').count(),
+            2,
+        )
+        warning = second.data['warning']
+        self.assertEqual(warning['code'], 'duplicate_phone')
+        self.assertIn('9800000001', warning['message'])
+        self.assertEqual(len(warning['matches']), 1)
+        self.assertEqual(warning['matches'][0]['id'], first.data['id'])
+        self.assertEqual(
+            warning['matches'][0]['member_code'], first.data['member_code']
+        )
+
+    def test_unique_phone_has_no_duplicate_warning(self):
+        response = self.register(full_name='Unique Person', phone='9800000099')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.data['warning'])
+
     def test_member_codes_are_unique_and_sequential(self):
         first = self.register(full_name='One', phone='9800000001')
         second = self.register(full_name='Two', phone='9800000002')

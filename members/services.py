@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from core.tenancy import require_tenant
 
+from . import selectors
 from .models import Member
 
 
@@ -14,6 +15,21 @@ def register_member(*, data, user):
         member.member_code = f'M-{member.pk:06d}'
         member.save(update_fields=['member_code', 'updated_at'])
     return member
+
+
+def duplicate_phone_warning(*, tenant, phone, exclude_member_id=None):
+    matches = list(
+        selectors.find_members_by_phone(
+            tenant=tenant, phone=phone, exclude_member_id=exclude_member_id
+        )
+    )
+    if not matches:
+        return None
+    return {
+        'code': 'duplicate_phone',
+        'message': f'Phone {phone} is already used by {len(matches)} member(s).',
+        'matches': matches,
+    }
 
 
 def update_member(*, member, data):

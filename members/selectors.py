@@ -5,6 +5,13 @@ from .models import Member
 STATUS_CHOICES = ('active', 'archived', 'all')
 
 
+def find_members_by_phone(*, tenant, phone, exclude_member_id=None):
+    queryset = Member.all_objects.filter(tenant=tenant, phone=phone.strip())
+    if exclude_member_id is not None:
+        queryset = queryset.exclude(pk=exclude_member_id)
+    return queryset.order_by('full_name', 'id')
+
+
 def count_new_members(*, tenant, date_from=None, date_to=None):
     queryset = Member.objects.filter(tenant=tenant)
     if date_from:

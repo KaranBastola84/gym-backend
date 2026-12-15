@@ -1,4 +1,5 @@
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from attendance.selectors import list_member_attendance
@@ -46,6 +47,27 @@ class MemberDetailSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = fields
+
+
+class DuplicatePhoneWarningSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    message = serializers.CharField()
+    matches = MemberListSerializer(many=True)
+
+
+class MemberCreateResponseSerializer(MemberDetailSerializer):
+    warning = serializers.SerializerMethodField()
+
+    class Meta(MemberDetailSerializer.Meta):
+        fields = [*MemberDetailSerializer.Meta.fields, 'warning']
+        read_only_fields = fields
+
+    @extend_schema_field(DuplicatePhoneWarningSerializer(allow_null=True))
+    def get_warning(self, obj):
+        warning = self.context.get('warning')
+        if warning is None:
+            return None
+        return DuplicatePhoneWarningSerializer(warning).data
 
 
 class MemberCreateSerializer(serializers.ModelSerializer):
