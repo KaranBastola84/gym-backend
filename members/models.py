@@ -39,6 +39,7 @@ class Member(TenantScopedModel):
         indexes = [
             models.Index(fields=['tenant', 'phone']),
             models.Index(fields=['tenant', 'full_name']),
+            models.Index(fields=['tenant', 'archived_at', 'full_name']),
         ]
 
     def __str__(self):

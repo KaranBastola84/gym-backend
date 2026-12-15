@@ -162,7 +162,10 @@ class Refund(TenantScopedModel):
                 condition=models.Q(amount__gt=0), name='refund_amount_positive'
             ),
         ]
-        indexes = [models.Index(fields=['tenant', 'payment'])]
+        indexes = [
+            models.Index(fields=['tenant', 'payment']),
+            models.Index(fields=['tenant', 'created_at']),
+        ]
         ordering = ['-created_at', '-id']
 
     def __str__(self):
