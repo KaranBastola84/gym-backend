@@ -9,6 +9,7 @@ from .serializers import (
     MemberCreateSerializer,
     MemberDetailSerializer,
     MemberListSerializer,
+    MemberProfileSerializer,
     MemberUpdateSerializer,
 )
 
@@ -40,6 +41,14 @@ STATUS_Parameter = OpenApiParameter(
     create=extend_schema(summary='Register a member'),
     partial_update=extend_schema(summary='Edit a member'),
     archive=extend_schema(summary='Archive a member'),
+    profile=extend_schema(
+        summary='Get member profile',
+        description=(
+            'Member details with current membership, membership history, dues, '
+            'invoices and the latest 20 payments and visits (FR-09).'
+        ),
+        responses=MemberProfileSerializer,
+    ),
 )
 class MemberViewSet(
     mixins.ListModelMixin,
@@ -53,7 +62,7 @@ class MemberViewSet(
 
     def get_queryset(self):
         status_filter = self.request.query_params.get('status', 'active')
-        if self.action == 'retrieve':
+        if self.action in ('retrieve', 'profile'):
             status_filter = 'all'
         if status_filter not in selectors.STATUS_CHOICES:
             status_filter = 'active'
@@ -96,3 +105,9 @@ class MemberViewSet(
     def archive(self, request, pk=None):
         member = services.archive_member(member=self.get_object())
         return Response(MemberDetailSerializer(member).data)
+
+    @extend_schema(responses=MemberProfileSerializer)
+    @action(detail=True, methods=['get'])
+    def profile(self, request, pk=None):
+        member = self.get_object()
+        return Response(MemberProfileSerializer(member).data)

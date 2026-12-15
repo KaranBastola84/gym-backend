@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.test import TestCase
 from django.utils import timezone
@@ -7,6 +8,7 @@ from rest_framework.test import APIClient
 from accounts.models import User
 from core.models import Tenant
 from members.models import Member
+from plans.models import Plan
 
 PASSWORD = 'Str0ng-Pass-9931'
 
@@ -173,3 +175,68 @@ class MemberApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['code'], 'tenant_not_set')
         self.assertEqual(Member.all_objects.count(), 0)
+
+    def test_profile_shows_membership_payments_and_attendance(self):
+        plan = Plan.all_objects.create(
+            tenant=self.tenant,
+            name='Monthly',
+            duration_days=30,
+            price=Decimal('1500.00'),
+            admission_fee=Decimal('500.00'),
+            created_by=self.admin,
+        )
+        created = self.register()
+        member_id = created.data['id']
+        membership = self.staff_client.post(
+            '/api/memberships/',
+            {'member': member_id, 'plan': plan.id},
+            format='json',
+        )
+        self.assertEqual(membership.status_code, 201)
+        invoice_id = membership.data['invoice']['id']
+        payment = self.staff_client.post(
+            '/api/payments/',
+            {'invoice': invoice_id, 'amount': '500.00', 'method': 'cash'},
+            format='json',
+        )
+        self.assertEqual(payment.status_code, 201)
+        check_in = self.staff_client.post(
+            '/api/attendance/check-in/', {'member': member_id}, format='json'
+        )
+        self.assertEqual(check_in.status_code, 201)
+
+        response = self.staff_client.get(f'/api/members/{member_id}/profile/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            set(response.data),
+            {
+                'member',
+                'current_membership',
+                'memberships',
+                'dues',
+                'invoices',
+                'payments',
+                'attendance',
+            },
+        )
+        self.assertEqual(response.data['member']['member_code'], created.data['member_code'])
+        self.assertEqual(response.data['current_membership']['plan_name'], 'Monthly')
+        self.assertEqual(response.data['current_membership']['status'], 'active')
+        self.assertEqual(response.data['dues'], '1500.00')
+        self.assertEqual(len(response.data['memberships']), 1)
+        self.assertEqual(len(response.data['invoices']), 1)
+        self.assertEqual(len(response.data['payments']), 1)
+        self.assertEqual(len(response.data['attendance']), 1)
+
+    def test_other_gym_member_profile_is_not_found(self):
+        other_client = self.client_for(self.other_admin)
+        other_member = other_client.post(
+            '/api/members/',
+            {'full_name': 'Bina Karki', 'phone': '9866666666'},
+            format='json',
+        ).data
+
+        response = self.client.get(f'/api/members/{other_member["id"]}/profile/')
+
+        self.assertEqual(response.status_code, 404)

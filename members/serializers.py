@@ -1,6 +1,17 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from attendance.selectors import list_member_attendance
+from attendance.serializers import AttendanceSerializer
+from gym_settings.services import get_settings
+from memberships.selectors import (
+    effective_status,
+    get_member_membership_status,
+    list_member_memberships,
+)
+from payments.selectors import get_member_balance, list_invoices, list_payments
+from payments.serializers import InvoiceListSerializer, PaymentListSerializer
+
 from .models import Member
 
 
@@ -60,3 +71,54 @@ class MemberCreateSerializer(serializers.ModelSerializer):
 
 class MemberUpdateSerializer(MemberCreateSerializer):
     pass
+
+
+def _membership_data(membership, info):
+    return {
+        'id': membership.id,
+        'plan': membership.plan_id,
+        'plan_name': membership.plan.name,
+        'start_date': membership.start_date,
+        'expiry_date': membership.expiry_date,
+        'status': info['status'],
+        'in_grace': info['in_grace'],
+        'grace_days_left': info['grace_days_left'],
+        'cancel_reason': membership.cancel_reason,
+    }
+
+
+class MemberProfileSerializer(serializers.Serializer):
+    """Member with membership, payment and attendance history (FR-09)."""
+
+    def to_representation(self, member):
+        settings = get_settings(tenant=member.tenant)
+        today = timezone.localdate()
+        current, current_info = get_member_membership_status(
+            member=member,
+            today=today,
+            expiring_days=settings.expiring_days,
+            grace_days=settings.grace_days,
+        )
+        memberships = []
+        for membership in list_member_memberships(member=member):
+            info = effective_status(
+                membership,
+                today=today,
+                expiring_days=settings.expiring_days,
+                grace_days=settings.grace_days,
+            )
+            memberships.append(_membership_data(membership, info))
+        invoices = list_invoices(tenant=member.tenant, member_id=member.id)
+        payments = list_payments(tenant=member.tenant, member_id=member.id)[:20]
+        attendance = list_member_attendance(member=member)[:20]
+        return {
+            'member': MemberDetailSerializer(member).data,
+            'current_membership': (
+                _membership_data(current, current_info) if current else None
+            ),
+            'memberships': memberships,
+            'dues': str(get_member_balance(member=member)),
+            'invoices': InvoiceListSerializer(invoices, many=True).data,
+            'payments': PaymentListSerializer(payments, many=True).data,
+            'attendance': AttendanceSerializer(attendance, many=True).data,
+        }
