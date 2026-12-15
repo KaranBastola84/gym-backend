@@ -31,6 +31,8 @@ class AuditLog(models.Model):
         PAYMENT = 'payment', 'Payment'
         SETTINGS = 'settings', 'Gym settings'
         EXPENSE = 'expense', 'Expense'
+        PAYMENT_METHOD = 'payment_method', 'Payment method'
+        EXPENSE_CATEGORY = 'expense_category', 'Expense category'
 
     tenant = models.ForeignKey(
         'core.Tenant', on_delete=models.PROTECT, related_name='+', editable=False

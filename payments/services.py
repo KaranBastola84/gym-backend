@@ -6,8 +6,9 @@ from django.utils import timezone
 from audit.models import AuditLog
 from audit.services import record_audit
 from core.exceptions import DomainError
+from core.tenancy import require_tenant
 
-from .models import Invoice, Payment, Refund
+from .models import Invoice, Payment, PaymentMethod, Refund
 
 ZERO = Decimal('0.00')
 
@@ -160,3 +161,69 @@ def refund_payment(*, payment, amount, reason, user, cancel_membership=False):
         },
     )
     return refund
+
+
+def _ensure_unique_method_name(*, tenant, name, exclude_id=None):
+    queryset = PaymentMethod.all_objects.filter(tenant=tenant, name__iexact=name)
+    if exclude_id is not None:
+        queryset = queryset.exclude(pk=exclude_id)
+    if queryset.exists():
+        raise DomainError(
+            'A payment method with this name already exists.',
+            code='payment_method_exists',
+        )
+
+
+def create_payment_method(*, data, user):
+    tenant = require_tenant(user)
+    name = data['name'].strip()
+    _ensure_unique_method_name(tenant=tenant, name=name)
+    method = PaymentMethod.all_objects.create(
+        tenant=tenant, name=name, created_by=user
+    )
+    record_audit(
+        actor=user,
+        action=AuditLog.Action.CREATE,
+        entity_type=AuditLog.Entity.PAYMENT_METHOD,
+        entity_id=method.id,
+        summary=f'Created payment method {method.name}',
+        new_values={'name': method.name, 'is_active': method.is_active},
+    )
+    return method
+
+
+def update_payment_method(*, method, data, user):
+    old_values = {'name': method.name, 'is_active': method.is_active}
+    if 'name' in data:
+        name = data['name'].strip()
+        _ensure_unique_method_name(
+            tenant=method.tenant, name=name, exclude_id=method.pk
+        )
+        method.name = name
+    method.save()
+    record_audit(
+        actor=user,
+        action=AuditLog.Action.UPDATE,
+        entity_type=AuditLog.Entity.PAYMENT_METHOD,
+        entity_id=method.id,
+        summary=f'Updated payment method {method.name}',
+        old_values=old_values,
+        new_values={'name': method.name, 'is_active': method.is_active},
+    )
+    return method
+
+
+def deactivate_payment_method(*, method, user):
+    if method.is_active:
+        method.is_active = False
+        method.save(update_fields=['is_active', 'updated_at'])
+        record_audit(
+            actor=user,
+            action=AuditLog.Action.DEACTIVATE,
+            entity_type=AuditLog.Entity.PAYMENT_METHOD,
+            entity_id=method.id,
+            summary=f'Deactivated payment method {method.name}',
+            old_values={'is_active': True},
+            new_values={'is_active': False},
+        )
+    return method

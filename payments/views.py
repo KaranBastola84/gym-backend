@@ -7,13 +7,14 @@ from rest_framework.response import Response
 from core.permissions import IsAdminRole
 
 from . import selectors, services
-from .models import Payment
+from .models import Payment, PaymentMethod
 from .serializers import (
     InvoiceDetailSerializer,
     InvoiceListSerializer,
     PaymentCreateSerializer,
     PaymentDetailSerializer,
     PaymentListSerializer,
+    PaymentMethodSerializer,
     PaymentVoidSerializer,
     ReceiptSerializer,
     RefundCreateSerializer,
@@ -185,3 +186,61 @@ class PaymentViewSet(
             user=request.user,
         )
         return Response(RefundSerializer(refund).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=['Billing'])
+@extend_schema_view(
+    list=extend_schema(summary='List payment methods'),
+    retrieve=extend_schema(summary='Get one payment method'),
+    create=extend_schema(summary='Add a payment method (admins only)'),
+    partial_update=extend_schema(summary='Edit a payment method (admins only)'),
+    deactivate=extend_schema(summary='Deactivate a payment method (admins only)'),
+)
+class PaymentMethodViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    viewsets.GenericViewSet,
+):
+    permission_classes = [IsAuthenticated]
+    serializer_class = PaymentMethodSerializer
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_permissions(self):
+        if self.action in ('create', 'partial_update', 'deactivate'):
+            return [IsAuthenticated(), IsAdminRole()]
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        return PaymentMethod.all_objects.filter(
+            tenant=getattr(self.request.user, 'tenant', None)
+        ).order_by('name', 'id')
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        method = services.create_payment_method(
+            data=serializer.validated_data, user=request.user
+        )
+        return Response(
+            self.get_serializer(method).data, status=status.HTTP_201_CREATED
+        )
+
+    def partial_update(self, request, *args, **kwargs):
+        method = self.get_object()
+        serializer = self.get_serializer(
+            method, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        method = services.update_payment_method(
+            method=method, data=serializer.validated_data, user=request.user
+        )
+        return Response(self.get_serializer(method).data)
+
+    @extend_schema(request=None, responses=PaymentMethodSerializer)
+    @action(detail=True, methods=['post'])
+    def deactivate(self, request, pk=None):
+        method = services.deactivate_payment_method(
+            method=self.get_object(), user=request.user
+        )
+        return Response(self.get_serializer(method).data)

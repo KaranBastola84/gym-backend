@@ -170,3 +170,29 @@ class Refund(TenantScopedModel):
 
     def __str__(self):
         return f'Refund {self.amount} for payment {self.payment_id}'
+
+
+class PaymentMethod(TenantScopedModel):
+    """A configurable payment method for one gym (FR-51)."""
+
+    name = models.CharField(max_length=20)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='payment_methods_created',
+        editable=False,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tenant', 'name'],
+                name='unique_payment_method_name_per_tenant',
+            ),
+        ]
+        indexes = [models.Index(fields=['tenant', 'is_active'])]
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name

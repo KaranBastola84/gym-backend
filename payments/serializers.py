@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .models import Invoice, Payment, Refund
+from .models import Invoice, Payment, PaymentMethod, Refund
 
 
 class InvoiceListSerializer(serializers.ModelSerializer):
@@ -137,14 +137,55 @@ class PaymentDetailSerializer(PaymentListSerializer):
         read_only_fields = fields
 
 
+class PaymentMethodSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentMethod
+        fields = ['id', 'name', 'is_active', 'created_at', 'updated_at']
+        read_only_fields = fields
+
+    def validate_name(self, value):
+        name = value.strip()
+        if not name:
+            raise serializers.ValidationError('This field may not be blank.')
+        request = self.context.get('request')
+        if request is not None:
+            queryset = PaymentMethod.all_objects.filter(
+                tenant=request.user.tenant, name__iexact=name
+            )
+            if self.instance is not None:
+                queryset = queryset.exclude(pk=self.instance.pk)
+            if queryset.exists():
+                raise serializers.ValidationError(
+                    'A payment method with this name already exists.'
+                )
+        return name
+
+
 class PaymentCreateSerializer(serializers.Serializer):
     invoice = serializers.PrimaryKeyRelatedField(queryset=Invoice.all_objects.all())
     amount = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal('0.01')
     )
-    method = serializers.ChoiceField(choices=Payment.Method.choices)
+    method = serializers.CharField(max_length=20)
     paid_at = serializers.DateField(required=False)
     reference = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate_method(self, value):
+        method = value.strip()
+        request = self.context.get('request')
+        if request is not None and getattr(request.user, 'tenant', None) is not None:
+            configured = PaymentMethod.all_objects.filter(
+                tenant=request.user.tenant, name__iexact=method
+            ).first()
+            if configured is not None:
+                if not configured.is_active:
+                    raise serializers.ValidationError(
+                        'This payment method is inactive.'
+                    )
+                return configured.name
+        if method in Payment.Method.values:
+            return method
+        raise serializers.ValidationError('Choose a valid payment method.')
 
     def validate_invoice(self, value):
         request = self.context.get('request')

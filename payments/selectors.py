@@ -51,7 +51,7 @@ def list_payments(
         queryset = queryset.filter(invoice_id=invoice_id)
     if member_id:
         queryset = queryset.filter(invoice__member_id=member_id)
-    if method in Payment.Method.values:
+    if method:
         queryset = queryset.filter(method=method)
     if date_from:
         queryset = queryset.filter(paid_at__gte=date_from)
