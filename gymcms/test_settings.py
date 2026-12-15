@@ -1,6 +1,7 @@
 import os
 
 os.environ.setdefault('DJANGO_SECRET_KEY', 'test-secret-key')
+os.environ['DJANGO_DEBUG'] = '1'
 os.environ.setdefault('DB_NAME', 'test')
 os.environ.setdefault('DB_USER', 'test')
 os.environ.setdefault('DB_PASSWORD', 'test')

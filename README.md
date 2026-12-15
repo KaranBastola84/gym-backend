@@ -26,7 +26,8 @@ API documentation: `/api/docs/` (OpenAPI schema at `/api/schema/`).
 - Database connections are reused for 60 seconds by default (`DB_CONN_MAX_AGE`).
 - To use PgBouncer in transaction pooling mode, point `DB_HOST` and `DB_PORT` to PgBouncer and set `DB_DISABLE_SERVER_SIDE_CURSORS=1`.
 - Local SQL inspection: set `DJANGO_DEBUG=1` and `ENABLE_DEBUG_TOOLBAR=1`; set `INTERNAL_IPS` to your IP.
-- Gym settings are cached for 5 minutes and cleared after each settings change. For Redis set `CACHE_BACKEND=django.core.cache.backends.redis.RedisCache` and `CACHE_LOCATION=redis://host:6379/1`. Never cache money balances.
+- Gym settings are cached for 5 minutes and cleared after each settings change. Set `CACHE_BACKEND` and `CACHE_LOCATION` in `.env` (see `.env.example`).
+- With `DJANGO_DEBUG=0`, `CACHE_BACKEND` must be `django.core.cache.backends.redis.RedisCache`; any non-Redis backend stops startup with an error. LocMem is allowed only when `DJANGO_DEBUG=1`, because each worker would keep its own stale copy. Never cache money balances.
 
 ## Test and lint
 

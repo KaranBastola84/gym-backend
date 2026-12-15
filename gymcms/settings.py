@@ -15,6 +15,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from core.cache_config import validate_cache_backend
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env', override=True)
@@ -197,12 +199,15 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 
 
-# Cache: LocMem for local use; set RedisCache and a redis:// location in production
+# Cache: LocMem is for development only. Production must use Redis so all
+# workers see the same settings and invalidation.
+CACHE_BACKEND = os.environ.get(
+    'CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache'
+)
+validate_cache_backend(debug=DEBUG, backend=CACHE_BACKEND)
 CACHES = {
     'default': {
-        'BACKEND': os.environ.get(
-            'CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache'
-        ),
+        'BACKEND': CACHE_BACKEND,
         'LOCATION': os.environ.get('CACHE_LOCATION', 'gymcms-local'),
     }
 }
