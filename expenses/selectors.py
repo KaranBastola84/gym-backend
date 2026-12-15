@@ -1,4 +1,6 @@
-from django.db.models import Q
+from django.db.models import Q, Sum
+
+from core.db import sum_money
 
 from .models import Expense
 
@@ -27,24 +29,16 @@ def get_expenses_by_category(*, tenant, date_from=None, date_to=None):
         queryset = queryset.filter(expense_date__gte=date_from)
     if date_to:
         queryset = queryset.filter(expense_date__lte=date_to)
-    totals = {}
-    for category, amount in queryset.values_list('category', 'amount'):
-        totals[category] = totals.get(category, 0) + amount
+    rows = queryset.values('category').annotate(total=Sum('amount')).order_by('category')
     return [
-        {'category': category, 'total': total}
-        for category, total in sorted(totals.items())
+        {'category': row['category'], 'total': row['total']} for row in rows
     ]
 
 
 def get_expenses_total(*, tenant, date_from=None, date_to=None):
-    from decimal import Decimal
-
     queryset = Expense.all_objects.filter(tenant=tenant)
     if date_from:
         queryset = queryset.filter(expense_date__gte=date_from)
     if date_to:
         queryset = queryset.filter(expense_date__lte=date_to)
-    total = Decimal('0.00')
-    for amount in queryset.values_list('amount', flat=True):
-        total += amount
-    return total
+    return sum_money(queryset)

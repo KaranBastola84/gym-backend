@@ -1,7 +1,9 @@
 from decimal import Decimal
 
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
+
+from core.db import sum_money
 
 from .models import Invoice, Payment, Refund
 
@@ -78,20 +80,20 @@ def get_membership_invoice(*, membership):
     )
 
 
+def _outstanding_total(queryset):
+    unpaid = queryset.filter(total__gt=F('amount_paid') + F('waived_amount'))
+    return sum_money(unpaid, F('total') - F('amount_paid') - F('waived_amount'))
+
+
 def get_member_balance(*, member):
     """Total outstanding due of one member (FR-20)."""
-    invoices = Invoice.objects.filter(member=member)
-    total_due = ZERO
-    for invoice in invoices:
-        total_due += invoice.balance
-    return total_due
+    return _outstanding_total(
+        Invoice.all_objects.filter(tenant=member.tenant, member=member)
+    )
 
 
 def get_member_dues_total(*, tenant):
-    total_due = ZERO
-    for invoice in Invoice.objects.filter(tenant=tenant):
-        total_due += invoice.balance
-    return total_due
+    return _outstanding_total(Invoice.all_objects.filter(tenant=tenant))
 
 
 def get_payments_total(*, tenant, date_from=None, date_to=None, received_by=None):
@@ -105,10 +107,7 @@ def get_payments_total(*, tenant, date_from=None, date_to=None, received_by=None
         queryset = queryset.filter(paid_at__lte=date_to)
     if received_by is not None:
         queryset = queryset.filter(received_by=received_by)
-    total = ZERO
-    for amount in queryset.values_list('amount', flat=True):
-        total += amount
-    return total
+    return sum_money(queryset)
 
 
 def get_refunds_total(*, tenant, date_from=None, date_to=None):
@@ -117,10 +116,7 @@ def get_refunds_total(*, tenant, date_from=None, date_to=None):
         queryset = queryset.filter(created_at__date__gte=date_from)
     if date_to:
         queryset = queryset.filter(created_at__date__lte=date_to)
-    total = ZERO
-    for amount in queryset.values_list('amount', flat=True):
-        total += amount
-    return total
+    return sum_money(queryset)
 
 
 def get_payments_by_method(*, tenant, date_from=None, date_to=None):
@@ -129,13 +125,11 @@ def get_payments_by_method(*, tenant, date_from=None, date_to=None):
         queryset = queryset.filter(paid_at__gte=date_from)
     if date_to:
         queryset = queryset.filter(paid_at__lte=date_to)
-    totals = dict.fromkeys(Payment.Method.values, ZERO)
-    for method, amount in queryset.values_list('method', 'amount'):
-        totals[method] += amount
+    rows = queryset.values('method').annotate(total=Sum('amount')).order_by('method')
     return [
-        {'method': method, 'total': total}
-        for method, total in totals.items()
-        if total > ZERO
+        {'method': row['method'], 'total': row['total']}
+        for row in rows
+        if row['total'] > ZERO
     ]
 
 
