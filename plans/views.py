@@ -87,11 +87,13 @@ class PlanViewSet(
         plan = self.get_object()
         serializer = PlanWriteSerializer(plan, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        plan = services.update_plan(plan=plan, data=serializer.validated_data)
+        plan = services.update_plan(
+            plan=plan, data=serializer.validated_data, user=request.user
+        )
         return Response(PlanDetailSerializer(plan).data)
 
     @extend_schema(request=None, responses=PlanDetailSerializer)
     @action(detail=True, methods=['post'])
     def deactivate(self, request, pk=None):
-        plan = services.deactivate_plan(plan=self.get_object())
+        plan = services.deactivate_plan(plan=self.get_object(), user=request.user)
         return Response(PlanDetailSerializer(plan).data)

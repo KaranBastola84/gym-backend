@@ -31,10 +31,10 @@ class PlanDetailSerializer(serializers.ModelSerializer):
 
 class PlanWriteSerializer(serializers.ModelSerializer):
     price = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=Decimal('0')
+        max_digits=10, decimal_places=2, min_value=Decimal(0)
     )
     admission_fee = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=Decimal('0'), required=False
+        max_digits=10, decimal_places=2, min_value=Decimal(0), required=False
     )
     duration_days = serializers.IntegerField(min_value=1)
 

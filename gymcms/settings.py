@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'members.apps.MembersConfig',
     'plans.apps.PlansConfig',
     'platform_api.apps.PlatformApiConfig',
+    'audit.apps.AuditConfig',
     'rest_framework',
     'rest_framework.authtoken',
     'drf_spectacular',

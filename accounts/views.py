@@ -6,13 +6,15 @@ from drf_spectacular.utils import (
     extend_schema_view,
 )
 from rest_framework import filters, serializers, status, viewsets
-from rest_framework.exceptions import ValidationError
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from audit.models import AuditLog
+from audit.services import record_audit
 from core.exceptions import DomainError
 from core.permissions import IsAdminRole
 from core.tenancy import get_current_tenant
@@ -29,7 +31,6 @@ from .serializers import (
     StaffUpdateSerializer,
     UserSerializer,
 )
-
 
 ROLE_Parameter = OpenApiParameter(
     'role',
@@ -202,6 +203,17 @@ class StaffViewSet(viewsets.ModelViewSet):
             return StaffUpdateSerializer
         return StaffSerializer
 
+    def perform_create(self, serializer):
+        user = serializer.save()
+        record_audit(
+            actor=self.request.user,
+            action=AuditLog.Action.CREATE,
+            entity_type=AuditLog.Entity.STAFF,
+            entity_id=user.id,
+            summary=f'Created account {user.username}',
+            new_values={'username': user.username, 'role': user.role},
+        )
+
     def perform_update(self, serializer):
         if serializer.instance == self.request.user and serializer.validated_data.get(
             'is_active'
@@ -212,6 +224,14 @@ class StaffViewSet(viewsets.ModelViewSet):
         user = serializer.save()
         if user.is_active is False:
             Token.objects.filter(user=user).delete()
+        record_audit(
+            actor=self.request.user,
+            action=AuditLog.Action.UPDATE,
+            entity_type=AuditLog.Entity.STAFF,
+            entity_id=user.id,
+            summary=f'Updated account {user.username}',
+            new_values=dict(serializer.validated_data),
+        )
 
     @extend_schema(request=None, responses=StaffSerializer)
     @action(detail=True, methods=['post'])
@@ -225,6 +245,13 @@ class StaffViewSet(viewsets.ModelViewSet):
         user.is_active = False
         user.save(update_fields=['is_active'])
         Token.objects.filter(user=user).delete()
+        record_audit(
+            actor=request.user,
+            action=AuditLog.Action.DEACTIVATE,
+            entity_type=AuditLog.Entity.STAFF,
+            entity_id=user.id,
+            summary=f'Deactivated account {user.username}',
+        )
         return Response(StaffSerializer(user).data)
 
     @extend_schema(request=None, responses=StaffSerializer)
@@ -233,6 +260,13 @@ class StaffViewSet(viewsets.ModelViewSet):
         user = self.get_object()
         user.is_active = True
         user.save(update_fields=['is_active'])
+        record_audit(
+            actor=request.user,
+            action=AuditLog.Action.ACTIVATE,
+            entity_type=AuditLog.Entity.STAFF,
+            entity_id=user.id,
+            summary=f'Activated account {user.username}',
+        )
         return Response(StaffSerializer(user).data)
 
     @extend_schema(request=PasswordResetSerializer, responses={200: None})
@@ -244,6 +278,13 @@ class StaffViewSet(viewsets.ModelViewSet):
         user.set_password(serializer.validated_data['new_password'])
         user.save(update_fields=['password'])
         Token.objects.filter(user=user).delete()
+        record_audit(
+            actor=request.user,
+            action=AuditLog.Action.RESET_PASSWORD,
+            entity_type=AuditLog.Entity.STAFF,
+            entity_id=user.id,
+            summary=f'Reset password for {user.username}',
+        )
         return Response({'detail': 'Password has been reset.'})
 
 
