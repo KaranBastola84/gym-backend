@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.exceptions import DomainError
+from core.tenancy import require_tenant
 from gym_settings.services import get_settings
 from members.models import Member
 from memberships.selectors import get_member_membership_status
@@ -12,14 +13,6 @@ from payments.selectors import get_member_balance
 from .models import Attendance
 
 ZERO = Decimal('0.00')
-
-
-def _require_tenant(user):
-    if user.tenant is None:
-        raise DomainError(
-            'This account is not attached to a tenant.', code='tenant_not_set'
-        )
-    return user.tenant
 
 
 def check_in_warnings(*, tenant, member, today):
@@ -71,7 +64,7 @@ def check_in_member(
     *, member, user, method=Attendance.Method.MANUAL, override_reason='', now=None
 ):
     """Check in once per day; a repeat scan returns the same visit (FR-25 to FR-27, FR-66)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     now = now or timezone.now()
     today = timezone.localdate(now)
     with transaction.atomic():
@@ -109,7 +102,7 @@ def check_in_member(
 
 def check_out_member(*, attendance, user, now=None):
     """Set the check-out time once (FR-27)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     with transaction.atomic():
         attendance = Attendance.all_objects.select_for_update().get(
             pk=attendance.pk, tenant=tenant

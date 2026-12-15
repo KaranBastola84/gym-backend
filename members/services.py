@@ -1,22 +1,14 @@
 from django.db import transaction
 from django.utils import timezone
 
-from core.exceptions import DomainError
+from core.tenancy import require_tenant
 
 from .models import Member
 
 
-def _require_tenant(user):
-    if user.tenant is None:
-        raise DomainError(
-            'This account is not attached to a tenant.', code='tenant_not_set'
-        )
-    return user.tenant
-
-
 def register_member(*, data, user):
     """Create a member and give it the next code for its gym."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     with transaction.atomic():
         member = Member.objects.create(tenant=tenant, created_by=user, **data)
         member.member_code = f'M-{member.pk:06d}'

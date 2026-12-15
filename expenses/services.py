@@ -1,21 +1,13 @@
 from audit.models import AuditLog
 from audit.services import record_audit
-from core.exceptions import DomainError
+from core.tenancy import require_tenant
 
 from .models import Expense
 
 
-def _require_tenant(user):
-    if user.tenant is None:
-        raise DomainError(
-            'This account is not attached to a tenant.', code='tenant_not_set'
-        )
-    return user.tenant
-
-
 def record_expense(*, data, user):
     """Record an expense; admins only (FR-36)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     expense = Expense.all_objects.create(tenant=tenant, recorded_by=user, **data)
     record_audit(
         actor=user,

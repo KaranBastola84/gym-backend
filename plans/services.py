@@ -1,16 +1,8 @@
 from audit.models import AuditLog
 from audit.services import record_audit
-from core.exceptions import DomainError
+from core.tenancy import require_tenant
 
 from .models import Plan
-
-
-def _require_tenant(user):
-    if user.tenant is None:
-        raise DomainError(
-            'This account is not attached to a tenant.', code='tenant_not_set'
-        )
-    return user.tenant
 
 
 def _plan_values(plan):
@@ -24,7 +16,7 @@ def _plan_values(plan):
 
 
 def create_plan(*, data, user):
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     plan = Plan.objects.create(tenant=tenant, created_by=user, **data)
     record_audit(
         actor=user,

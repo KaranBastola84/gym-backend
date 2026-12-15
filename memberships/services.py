@@ -7,6 +7,7 @@ from django.utils import timezone
 from audit.models import AuditLog
 from audit.services import record_audit
 from core.exceptions import DomainError
+from core.tenancy import require_tenant
 from gym_settings.services import get_settings
 from members.models import Member
 from payments.models import Invoice
@@ -16,14 +17,6 @@ from payments.services import create_membership_invoice
 from .models import Membership
 
 ZERO = Decimal('0.00')
-
-
-def _require_tenant(user):
-    if user.tenant is None:
-        raise DomainError(
-            'This account is not attached to a tenant.', code='tenant_not_set'
-        )
-    return user.tenant
 
 
 def _lock_member(*, tenant, member):
@@ -47,7 +40,7 @@ def _lock_membership(*, tenant, membership):
 
 def assign_membership(*, member, plan, user, start_date=None):
     """Assign a plan to a member and create its invoice (FR-14, FR-18)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     with transaction.atomic():
         member = _lock_member(tenant=tenant, member=member)
         plan = _require_plan(tenant=tenant, plan=plan)
@@ -98,7 +91,7 @@ def assign_membership(*, member, plan, user, start_date=None):
 
 def renew_membership(*, membership, plan, user):
     """Renew after the old expiry; starts on the payment date when late (FR-15, rule 3, 6)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     with transaction.atomic():
         membership = _lock_membership(tenant=tenant, membership=membership)
         if membership.status == Membership.Status.CANCELLED:
@@ -183,7 +176,7 @@ def _unused_days_credit(*, membership, invoice, today):
 
 def upgrade_membership(*, membership, plan, user):
     """Switch to a new plan now; unused value is credited and old dues remain (FR-15, rule)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     with transaction.atomic():
         membership = _lock_membership(tenant=tenant, membership=membership)
         if membership.status == Membership.Status.CANCELLED:
@@ -251,7 +244,7 @@ def upgrade_membership(*, membership, plan, user):
 
 def cancel_membership(*, membership, reason, user):
     """Cancel a membership. No automatic refund; dues stay payable (FR-15, rules)."""
-    tenant = _require_tenant(user)
+    tenant = require_tenant(user)
     reason = (reason or '').strip()
     if not reason:
         raise DomainError('A cancellation reason is required.', code='reason_required')

@@ -17,3 +17,15 @@ def activate_tenant(tenant):
 
 def clear_current_tenant():
     _current_tenant.set(None)
+
+
+def require_tenant(user):
+    """Return the user's gym, or fail with the standard tenant_not_set error."""
+    tenant = getattr(user, 'tenant', None)
+    if tenant is None:
+        from core.exceptions import DomainError
+
+        raise DomainError(
+            'This account is not attached to a tenant.', code='tenant_not_set'
+        )
+    return tenant
