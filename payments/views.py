@@ -7,14 +7,14 @@ from rest_framework.response import Response
 from core.permissions import IsAdminRole
 
 from . import selectors, services
-from .models import Payment, PaymentMethod
+from .models import Payment
 from .serializers import (
     InvoiceDetailSerializer,
     InvoiceListSerializer,
     PaymentCreateSerializer,
     PaymentDetailSerializer,
     PaymentListSerializer,
-    PaymentMethodSerializer,
+    PaymentMethodDetailSerializer,
     PaymentVoidSerializer,
     ReceiptSerializer,
     RefundCreateSerializer,
@@ -203,7 +203,7 @@ class PaymentMethodViewSet(
     viewsets.GenericViewSet,
 ):
     permission_classes = [IsAuthenticated]
-    serializer_class = PaymentMethodSerializer
+    serializer_class = PaymentMethodDetailSerializer
     http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
     def get_permissions(self):
@@ -212,9 +212,9 @@ class PaymentMethodViewSet(
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        return PaymentMethod.all_objects.filter(
+        return selectors.list_payment_methods(
             tenant=getattr(self.request.user, 'tenant', None)
-        ).order_by('name', 'id')
+        )
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -237,7 +237,7 @@ class PaymentMethodViewSet(
         )
         return Response(self.get_serializer(method).data)
 
-    @extend_schema(request=None, responses=PaymentMethodSerializer)
+    @extend_schema(request=None, responses=PaymentMethodDetailSerializer)
     @action(detail=True, methods=['post'])
     def deactivate(self, request, pk=None):
         method = services.deactivate_payment_method(

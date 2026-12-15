@@ -2,7 +2,11 @@ from django.db.models import Q, Sum
 
 from core.db import sum_money
 
-from .models import Expense
+from .models import Expense, ExpenseCategory
+
+
+def list_expense_categories(*, tenant):
+    return ExpenseCategory.all_objects.filter(tenant=tenant).order_by('name', 'id')
 
 
 def list_expenses(

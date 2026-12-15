@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Expense
+from .models import Expense, ExpenseCategory
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
@@ -24,6 +24,30 @@ class ExpenseSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = fields
+
+
+class ExpenseCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseCategory
+        fields = ['id', 'name', 'is_active', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_active', 'created_at', 'updated_at']
+
+    def validate_name(self, value):
+        name = value.strip()
+        if not name:
+            raise serializers.ValidationError('This field may not be blank.')
+        request = self.context.get('request')
+        if request is not None:
+            queryset = ExpenseCategory.all_objects.filter(
+                tenant=request.user.tenant, name__iexact=name
+            )
+            if self.instance is not None:
+                queryset = queryset.exclude(pk=self.instance.pk)
+            if queryset.exists():
+                raise serializers.ValidationError(
+                    'An expense category with this name already exists.'
+                )
+        return name
 
 
 class ExpenseCreateSerializer(serializers.ModelSerializer):

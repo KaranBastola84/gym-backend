@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from core.db import sum_money
 
-from .models import Invoice, Payment, Refund
+from .models import Invoice, Payment, PaymentMethod, Refund
 
 ZERO = Decimal('0.00')
 
@@ -58,6 +58,10 @@ def list_payments(
     if date_to:
         queryset = queryset.filter(paid_at__lte=date_to)
     return queryset.order_by('-paid_at', '-id')
+
+
+def list_payment_methods(*, tenant):
+    return PaymentMethod.all_objects.filter(tenant=tenant).order_by('name', 'id')
 
 
 def list_refunds(*, tenant, payment_id=None):

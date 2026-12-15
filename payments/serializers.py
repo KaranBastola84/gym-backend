@@ -137,11 +137,11 @@ class PaymentDetailSerializer(PaymentListSerializer):
         read_only_fields = fields
 
 
-class PaymentMethodSerializer(serializers.ModelSerializer):
+class PaymentMethodDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentMethod
         fields = ['id', 'name', 'is_active', 'created_at', 'updated_at']
-        read_only_fields = fields
+        read_only_fields = ['id', 'is_active', 'created_at', 'updated_at']
 
     def validate_name(self, value):
         name = value.strip()

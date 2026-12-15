@@ -441,3 +441,76 @@ class PaymentApiTests(PaymentTestMixin, TestCase):
         self.assertEqual(patch.status_code, 405)
         self.assertEqual(delete.status_code, 405)
         self.assertEqual(Payment.all_objects.count(), 1)
+
+
+class PaymentMethodApiTests(PaymentTestMixin, TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name='Gym A', slug='gym-a')
+        self.other_tenant = Tenant.objects.create(name='Gym B', slug='gym-b')
+        self.admin = self.make_user('admin-a', self.tenant, User.Role.ADMIN)
+        self.staff = self.make_user('staff-a', self.tenant)
+        self.other_admin = self.make_user('admin-b', self.other_tenant, User.Role.ADMIN)
+        self.client = self.client_for(self.admin)
+        self.staff_client = self.client_for(self.staff)
+
+    def test_admin_adds_edits_and_deactivates_payment_method(self):
+        created = self.client.post(
+            '/api/payment-methods/', {'name': 'FonePay'}, format='json'
+        )
+        method_id = created.data['id']
+        edited = self.client.patch(
+            f'/api/payment-methods/{method_id}/', {'name': 'Fonepay'}, format='json'
+        )
+        deactivated = self.client.post(
+            f'/api/payment-methods/{method_id}/deactivate/', format='json'
+        )
+
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data['name'], 'FonePay')
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(edited.data['name'], 'Fonepay')
+        self.assertEqual(deactivated.status_code, 200)
+        self.assertFalse(deactivated.data['is_active'])
+        self.assertTrue(
+            AuditLog.objects.filter(entity_type=AuditLog.Entity.PAYMENT_METHOD).exists()
+        )
+
+    def test_staff_cannot_change_payment_methods(self):
+        created = self.client.post(
+            '/api/payment-methods/', {'name': 'FonePay'}, format='json'
+        )
+        method_id = created.data['id']
+
+        create = self.staff_client.post(
+            '/api/payment-methods/', {'name': 'Card'}, format='json'
+        )
+        edit = self.staff_client.patch(
+            f'/api/payment-methods/{method_id}/', {'name': 'Card'}, format='json'
+        )
+        deactivate = self.staff_client.post(
+            f'/api/payment-methods/{method_id}/deactivate/', format='json'
+        )
+        listing = self.staff_client.get('/api/payment-methods/')
+
+        self.assertEqual(create.status_code, 403)
+        self.assertEqual(edit.status_code, 403)
+        self.assertEqual(deactivate.status_code, 403)
+        self.assertEqual(listing.status_code, 200)
+
+    def test_duplicate_payment_method_name_is_rejected(self):
+        self.client.post('/api/payment-methods/', {'name': 'FonePay'}, format='json')
+        second = self.client.post(
+            '/api/payment-methods/', {'name': 'fonepay'}, format='json'
+        )
+
+        self.assertEqual(second.status_code, 400)
+
+    def test_other_gym_payment_methods_are_not_visible(self):
+        self.client.post('/api/payment-methods/', {'name': 'FonePay'}, format='json')
+        other_client = self.client_for(self.other_admin)
+
+        listing = other_client.get('/api/payment-methods/')
+        detail = self.client.get('/api/payment-methods/999999/')
+
+        self.assertEqual(listing.data['count'], 0)
+        self.assertEqual(detail.status_code, 404)

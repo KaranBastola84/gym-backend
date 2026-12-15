@@ -142,3 +142,70 @@ class ExpenseApiTests(TestCase):
         response = self.client.get('/api/expenses/')
 
         self.assertEqual(response.data['count'], 0)
+
+
+class ExpenseCategoryApiTests(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name='Gym A', slug='gym-a')
+        self.admin = User.objects.create_user(
+            username='admin-a',
+            email='admin-a@example.com',
+            password=PASSWORD,
+            role=User.Role.ADMIN,
+            tenant=self.tenant,
+        )
+        self.staff = User.objects.create_user(
+            username='staff-a',
+            email='staff-a@example.com',
+            password=PASSWORD,
+            tenant=self.tenant,
+        )
+        self.client = self.client_for(self.admin)
+        self.staff_client = self.client_for(self.staff)
+
+    def client_for(self, user):
+        client = APIClient()
+        response = client.post(
+            '/api/accounts/auth/login/',
+            {'username': user.username, 'password': PASSWORD},
+            format='json',
+        )
+        client.credentials(HTTP_AUTHORIZATION=f'Bearer {response.data["token"]}')
+        return client
+
+    def test_admin_adds_edits_and_deactivates_expense_category(self):
+        created = self.client.post(
+            '/api/expense-categories/', {'name': 'Utilities'}, format='json'
+        )
+        category_id = created.data['id']
+        edited = self.client.patch(
+            f'/api/expense-categories/{category_id}/', {'name': 'Bills'}, format='json'
+        )
+        deactivated = self.client.post(
+            f'/api/expense-categories/{category_id}/deactivate/', format='json'
+        )
+
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(edited.data['name'], 'Bills')
+        self.assertEqual(deactivated.status_code, 200)
+        self.assertFalse(deactivated.data['is_active'])
+        self.assertTrue(
+            AuditLog.objects.filter(entity_type=AuditLog.Entity.EXPENSE_CATEGORY).exists()
+        )
+
+    def test_staff_cannot_manage_expense_categories(self):
+        response = self.staff_client.post(
+            '/api/expense-categories/', {'name': 'Utilities'}, format='json'
+        )
+        listing = self.staff_client.get('/api/expense-categories/')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(listing.status_code, 403)
+
+    def test_duplicate_expense_category_name_is_rejected(self):
+        self.client.post('/api/expense-categories/', {'name': 'Utilities'}, format='json')
+        second = self.client.post(
+            '/api/expense-categories/', {'name': 'utilities'}, format='json'
+        )
+
+        self.assertEqual(second.status_code, 400)
