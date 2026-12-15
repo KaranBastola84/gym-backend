@@ -1,24 +1,18 @@
-from django.db.models import Q
-from django.utils import timezone
 from drf_spectacular.utils import (
     OpenApiParameter,
     extend_schema,
     extend_schema_view,
 )
-from rest_framework import filters, serializers, status, viewsets
-from rest_framework.authtoken.models import Token
+from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from audit.models import AuditLog
-from audit.services import record_audit
-from core.exceptions import DomainError
 from core.permissions import IsAdminRole
-from core.tenancy import get_current_tenant
 
+from . import selectors, services
 from .models import LoginActivity, User
 from .serializers import (
     LoginActivitySerializer,
@@ -62,24 +56,6 @@ LOGIN_HISTORY_Parameters = [
 ]
 
 
-def client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded:
-        return forwarded.split(',')[0].strip() or None
-    return request.META.get('REMOTE_ADDR') or None
-
-
-def record_login_activity(user, identifier, action, request):
-    LoginActivity.objects.create(
-        user=user,
-        tenant=user.tenant if user else get_current_tenant(),
-        identifier=(identifier or '')[:150],
-        action=action,
-        ip_address=client_ip(request),
-        user_agent=request.META.get('HTTP_USER_AGENT', '')[:500],
-    )
-
-
 @extend_schema(tags=['Auth'])
 class LoginView(APIView):
     """Log in with username or email and password."""
@@ -91,19 +67,15 @@ class LoginView(APIView):
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         if not serializer.is_valid():
-            record_login_activity(
+            services.record_login_activity(
                 getattr(serializer, 'user', None),
                 request.data.get('username'),
                 LoginActivity.Action.FAILED,
                 request,
             )
             raise ValidationError(serializer.errors)
-
         user = serializer.validated_data['user']
-        token, _ = Token.objects.get_or_create(user=user)
-        user.last_login = timezone.now()
-        user.save(update_fields=['last_login'])
-        record_login_activity(user, user.username, LoginActivity.Action.LOGIN, request)
+        token = services.login_user(user=user, request=request)
         return Response(LoginResponseSerializer({'token': token.key, 'user': user}).data)
 
 
@@ -113,10 +85,7 @@ class LogoutView(APIView):
 
     @extend_schema(request=None, responses={204: None})
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
-        record_login_activity(
-            request.user, request.user.username, LoginActivity.Action.LOGOUT, request
-        )
+        services.logout_user(user=request.user, request=request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -146,14 +115,12 @@ class ChangePasswordView(APIView):
             data=request.data, context={'request': request}
         )
         serializer.is_valid(raise_exception=True)
-
-        user = request.user
-        user.set_password(serializer.validated_data['new_password'])
-        user.save(update_fields=['password'])
-
-        Token.objects.filter(user=user).delete()
-        token = Token.objects.create(user=user)
-        return Response(LoginResponseSerializer({'token': token.key, 'user': user}).data)
+        token = services.change_password(
+            user=request.user, new_password=serializer.validated_data['new_password']
+        )
+        return Response(
+            LoginResponseSerializer({'token': token.key, 'user': request.user}).data
+        )
 
 
 @extend_schema(tags=['Staff'])
@@ -184,17 +151,12 @@ class StaffViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = getattr(self.request, 'user', None)
-        tenant_id = getattr(user, 'tenant_id', None)
-        if tenant_id is None:
-            return User.objects.none()
-        queryset = User.objects.filter(tenant_id=tenant_id).order_by('date_joined')
-        role = self.request.query_params.get('role')
-        if role in User.Role.values:
-            queryset = queryset.filter(role=role)
-        is_active = self.request.query_params.get('is_active')
-        if is_active in ('true', 'false'):
-            queryset = queryset.filter(is_active=is_active == 'true')
-        return queryset
+        params = self.request.query_params
+        return selectors.list_staff(
+            tenant_id=getattr(user, 'tenant_id', None),
+            role=params.get('role'),
+            is_active=params.get('is_active'),
+        )
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -203,87 +165,46 @@ class StaffViewSet(viewsets.ModelViewSet):
             return StaffUpdateSerializer
         return StaffSerializer
 
-    def perform_create(self, serializer):
-        user = serializer.save()
-        record_audit(
-            actor=self.request.user,
-            action=AuditLog.Action.CREATE,
-            entity_type=AuditLog.Entity.STAFF,
-            entity_id=user.id,
-            summary=f'Created account {user.username}',
-            new_values={'username': user.username, 'role': user.role},
+    @extend_schema(request=StaffCreateSerializer, responses={201: StaffSerializer})
+    def create(self, request, *args, **kwargs):
+        serializer = StaffCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = services.create_staff(
+            data=serializer.validated_data, actor=request.user
         )
+        return Response(StaffSerializer(user).data, status=status.HTTP_201_CREATED)
 
-    def perform_update(self, serializer):
-        if serializer.instance == self.request.user and serializer.validated_data.get(
-            'is_active'
-        ) is False:
-            raise serializers.ValidationError(
-                {'is_active': 'You cannot deactivate your own account.'}
-            )
-        user = serializer.save()
-        if user.is_active is False:
-            Token.objects.filter(user=user).delete()
-        record_audit(
-            actor=self.request.user,
-            action=AuditLog.Action.UPDATE,
-            entity_type=AuditLog.Entity.STAFF,
-            entity_id=user.id,
-            summary=f'Updated account {user.username}',
-            new_values=dict(serializer.validated_data),
+    @extend_schema(request=StaffUpdateSerializer, responses=StaffSerializer)
+    def partial_update(self, request, *args, **kwargs):
+        user = self.get_object()
+        serializer = StaffUpdateSerializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        user = services.update_staff(
+            user=user, data=serializer.validated_data, actor=request.user
         )
+        return Response(StaffSerializer(user).data)
 
     @extend_schema(request=None, responses=StaffSerializer)
     @action(detail=True, methods=['post'])
     def deactivate(self, request, pk=None):
-        user = self.get_object()
-        if user == request.user:
-            raise DomainError(
-                'You cannot deactivate your own account.',
-                code='self_deactivation_not_allowed',
-            )
-        user.is_active = False
-        user.save(update_fields=['is_active'])
-        Token.objects.filter(user=user).delete()
-        record_audit(
-            actor=request.user,
-            action=AuditLog.Action.DEACTIVATE,
-            entity_type=AuditLog.Entity.STAFF,
-            entity_id=user.id,
-            summary=f'Deactivated account {user.username}',
-        )
+        user = services.deactivate_staff(user=self.get_object(), actor=request.user)
         return Response(StaffSerializer(user).data)
 
     @extend_schema(request=None, responses=StaffSerializer)
     @action(detail=True, methods=['post'])
     def activate(self, request, pk=None):
-        user = self.get_object()
-        user.is_active = True
-        user.save(update_fields=['is_active'])
-        record_audit(
-            actor=request.user,
-            action=AuditLog.Action.ACTIVATE,
-            entity_type=AuditLog.Entity.STAFF,
-            entity_id=user.id,
-            summary=f'Activated account {user.username}',
-        )
+        user = services.activate_staff(user=self.get_object(), actor=request.user)
         return Response(StaffSerializer(user).data)
 
     @extend_schema(request=PasswordResetSerializer, responses={200: None})
     @action(detail=True, methods=['post'], url_path='reset-password')
     def reset_password(self, request, pk=None):
-        user = self.get_object()
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user.set_password(serializer.validated_data['new_password'])
-        user.save(update_fields=['password'])
-        Token.objects.filter(user=user).delete()
-        record_audit(
+        services.reset_staff_password(
+            user=self.get_object(),
+            new_password=serializer.validated_data['new_password'],
             actor=request.user,
-            action=AuditLog.Action.RESET_PASSWORD,
-            entity_type=AuditLog.Entity.STAFF,
-            entity_id=user.id,
-            summary=f'Reset password for {user.username}',
         )
         return Response({'detail': 'Password has been reset.'})
 
@@ -301,19 +222,12 @@ class LoginHistoryView(APIView):
         responses=LoginActivitySerializer(many=True),
     )
     def get(self, request):
-        queryset = LoginActivity.objects.filter(tenant=request.user.tenant).select_related('user')
-        username = request.query_params.get('username')
-        if username:
-            queryset = queryset.filter(
-                Q(user__username__iexact=username) | Q(identifier__iexact=username)
-            )
-        action = request.query_params.get('action')
-        if action in LoginActivity.Action.values:
-            queryset = queryset.filter(action=action)
-        date_from = request.query_params.get('date_from')
-        if date_from:
-            queryset = queryset.filter(created_at__date__gte=date_from)
-        date_to = request.query_params.get('date_to')
-        if date_to:
-            queryset = queryset.filter(created_at__date__lte=date_to)
-        return Response(LoginActivitySerializer(queryset[:500], many=True).data)
+        params = request.query_params
+        events = selectors.list_login_activity(
+            tenant=request.user.tenant,
+            username=params.get('username'),
+            action=params.get('action'),
+            date_from=params.get('date_from'),
+            date_to=params.get('date_to'),
+        )
+        return Response(LoginActivitySerializer(events, many=True).data)
