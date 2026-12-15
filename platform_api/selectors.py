@@ -17,7 +17,11 @@ def get_gym(*, gym_id):
 
 
 def list_gym_admins(*, gym):
-    return User.objects.filter(tenant=gym, role=User.Role.ADMIN).order_by('date_joined')
+    return (
+        User.objects.filter(tenant=gym, role=User.Role.ADMIN)
+        .select_related('tenant')
+        .order_by('date_joined')
+    )
 
 
 def list_users(*, gym_id=None, role=None, is_active=None, search=None):
