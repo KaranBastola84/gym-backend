@@ -31,7 +31,7 @@ API documentation: `/api/docs/` (OpenAPI schema at `/api/schema/`).
 
 ## Test and lint
 
-Tests use in-memory SQLite, so they need no database create rights:
+Tests use the PostgreSQL server from `.env` and Django creates a separate test database (`test_gymcms` by default, or `TEST_DB_NAME`). The database user needs the `CREATEDB` right:
 
 ```bash
 venv/bin/pytest -q
