@@ -1,6 +1,8 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.management.color import no_style
+from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -73,6 +75,12 @@ class PaymentTestMixin:
 
 class InvoiceApiTests(PaymentTestMixin, TestCase):
     def setUp(self):
+        if connection.vendor == 'postgresql':
+            for sql in connection.ops.sequence_reset_sql(
+                no_style(), [Invoice]
+            ):
+                with connection.cursor() as cursor:
+                    cursor.execute(sql)
         self.tenant = Tenant.objects.create(name='Gym A', slug='gym-a')
         self.other_tenant = Tenant.objects.create(name='Gym B', slug='gym-b')
         self.admin = self.make_user('admin-a', self.tenant, User.Role.ADMIN)
