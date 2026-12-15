@@ -31,6 +31,53 @@ class RequestIDTests(TestCase):
 
         self.assertNotEqual(first['X-Request-ID'], second['X-Request-ID'])
 
+    def test_valid_request_id_at_64_chars_is_echoed(self):
+        value = 'A' * 60 + '._-9'
+        response = self.client.get(
+            '/api/accounts/auth/me/', HTTP_X_REQUEST_ID=value
+        )
+
+        self.assertEqual(response['X-Request-ID'], value)
+
+    def test_too_long_request_id_is_replaced(self):
+        value = 'a' * 65
+        response = self.client.get(
+            '/api/accounts/auth/me/', HTTP_X_REQUEST_ID=value
+        )
+
+        self.assertNotEqual(response['X-Request-ID'], value)
+        self.assertEqual(len(response['X-Request-ID']), 32)
+
+    def test_request_id_with_other_characters_is_replaced(self):
+        for value in ['bad<script>', 'has space', 'semi;colon']:
+            response = self.client.get(
+                '/api/accounts/auth/me/', HTTP_X_REQUEST_ID=value
+            )
+            self.assertNotEqual(response['X-Request-ID'], value)
+            self.assertEqual(len(response['X-Request-ID']), 32)
+
+    def test_request_log_does_not_include_query_string(self):
+        def get_response(request):
+            from django.http import JsonResponse
+
+            return JsonResponse({'ok': True})
+
+        middleware = RequestIDMiddleware(get_response)
+        request = RequestFactory().get(
+            '/api/members/?search=9800000001&phone=9800000002'
+        )
+
+        with self.assertLogs('gymcms.request', level='INFO') as captured:
+            middleware(request)
+
+        record = captured.records[0]
+        self.assertEqual(record.path, '/api/members/')
+        output = JsonFormatter().format(record)
+        self.assertNotIn('9800000001', output)
+        self.assertNotIn('search=', output)
+        self.assertNotIn('?', output)
+        self.assertIn('"path": "/api/members/"', output)
+
     def test_middleware_logs_method_path_status_and_duration(self):
         def get_response(request):
             from django.http import JsonResponse

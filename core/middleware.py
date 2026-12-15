@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 
@@ -6,6 +7,7 @@ from core.request_context import reset_request_id, set_request_id
 from core.tenancy import activate_tenant, clear_current_tenant
 
 logger = logging.getLogger('gymcms.request')
+REQUEST_ID_PATTERN = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
 
 
 class RequestIDMiddleware:
@@ -17,8 +19,10 @@ class RequestIDMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        incoming = request.headers.get(self.header, '').strip()[:128]
-        request_id = incoming or uuid.uuid4().hex
+        incoming = request.headers.get(self.header, '').strip()
+        request_id = (
+            incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
+        )
         token = set_request_id(request_id)
         started = time.monotonic()
         try:
