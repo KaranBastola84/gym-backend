@@ -21,6 +21,21 @@ def list_expenses(
     return queryset.order_by('-expense_date', '-id')
 
 
+def get_expenses_by_category(*, tenant, date_from=None, date_to=None):
+    queryset = Expense.all_objects.filter(tenant=tenant)
+    if date_from:
+        queryset = queryset.filter(expense_date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(expense_date__lte=date_to)
+    totals = {}
+    for category, amount in queryset.values_list('category', 'amount'):
+        totals[category] = totals.get(category, 0) + amount
+    return [
+        {'category': category, 'total': total}
+        for category, total in sorted(totals.items())
+    ]
+
+
 def get_expenses_total(*, tenant, date_from=None, date_to=None):
     from decimal import Decimal
 

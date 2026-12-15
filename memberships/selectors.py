@@ -91,6 +91,20 @@ def list_expiring(*, tenant, days, today=None):
     )
 
 
+def count_active_members(*, tenant, today=None):
+    today = today or timezone.localdate()
+    return (
+        Membership.all_objects.filter(
+            tenant=tenant,
+            status=Membership.Status.ACTIVE,
+            expiry_date__gte=today,
+        )
+        .values('member_id')
+        .distinct()
+        .count()
+    )
+
+
 def get_current_membership(*, member, today=None):
     """The membership that covers today, if any."""
     today = today or timezone.localdate()

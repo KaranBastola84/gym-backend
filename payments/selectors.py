@@ -94,6 +94,60 @@ def get_member_dues_total(*, tenant):
     return total_due
 
 
+def get_payments_total(*, tenant, date_from=None, date_to=None, received_by=None):
+    """Sum of non-voided payments in a date range (FR-40)."""
+    queryset = Payment.all_objects.filter(
+        tenant=tenant, voided_at__isnull=True
+    )
+    if date_from:
+        queryset = queryset.filter(paid_at__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(paid_at__lte=date_to)
+    if received_by is not None:
+        queryset = queryset.filter(received_by=received_by)
+    total = ZERO
+    for amount in queryset.values_list('amount', flat=True):
+        total += amount
+    return total
+
+
+def get_refunds_total(*, tenant, date_from=None, date_to=None):
+    queryset = Refund.all_objects.filter(tenant=tenant)
+    if date_from:
+        queryset = queryset.filter(created_at__date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(created_at__date__lte=date_to)
+    total = ZERO
+    for amount in queryset.values_list('amount', flat=True):
+        total += amount
+    return total
+
+
+def get_payments_by_method(*, tenant, date_from=None, date_to=None):
+    queryset = Payment.all_objects.filter(tenant=tenant, voided_at__isnull=True)
+    if date_from:
+        queryset = queryset.filter(paid_at__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(paid_at__lte=date_to)
+    totals = dict.fromkeys(Payment.Method.values, ZERO)
+    for method, amount in queryset.values_list('method', 'amount'):
+        totals[method] += amount
+    return [
+        {'method': method, 'total': total}
+        for method, total in totals.items()
+        if total > ZERO
+    ]
+
+
+def count_invoices_by_type(*, tenant, invoice_type, date_from=None, date_to=None):
+    queryset = Invoice.all_objects.filter(tenant=tenant, invoice_type=invoice_type)
+    if date_from:
+        queryset = queryset.filter(created_at__date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(created_at__date__lte=date_to)
+    return queryset.count()
+
+
 def get_receipt_data(*, invoice):
     """Everything a receipt needs, as of now (FR-21)."""
     from gym_settings.services import get_settings
