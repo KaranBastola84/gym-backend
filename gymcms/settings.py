@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'audit.apps.AuditConfig',
     'gym_settings.apps.GymSettingsConfig',
     'memberships.apps.MembershipsConfig',
+    'payments.apps.PaymentsConfig',
     'rest_framework',
     'rest_framework.authtoken',
     'drf_spectacular',
