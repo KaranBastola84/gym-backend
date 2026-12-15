@@ -197,6 +197,17 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 
 
+# Cache: LocMem for local use; set RedisCache and a redis:// location in production
+CACHES = {
+    'default': {
+        'BACKEND': os.environ.get(
+            'CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache'
+        ),
+        'LOCATION': os.environ.get('CACHE_LOCATION', 'gymcms-local'),
+    }
+}
+
+
 # Logging: one JSON object per line, with a request ID on each line
 LOG_LEVEL = os.environ.get('DJANGO_LOG_LEVEL', 'INFO').upper()
 

@@ -81,10 +81,17 @@ class MembershipViewSet(
     permission_classes = [IsAuthenticated]
     http_method_names = ['get', 'post', 'head', 'options']
 
+    def _gym_settings(self):
+        if not hasattr(self, '_cached_gym_settings'):
+            tenant = getattr(self.request.user, 'tenant', None)
+            self._cached_gym_settings = (
+                get_settings(tenant=tenant) if tenant is not None else None
+            )
+        return self._cached_gym_settings
+
     def get_serializer_context(self):
         context = super().get_serializer_context()
-        tenant = getattr(self.request.user, 'tenant', None)
-        settings = get_settings(tenant=tenant) if tenant is not None else None
+        settings = self._gym_settings()
         context.update(
             {
                 'today': timezone.localdate(),
