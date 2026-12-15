@@ -1,5 +1,9 @@
 from django.conf import settings
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import RangeOperators
+from django.contrib.postgres.fields.ranges import DateRangeField
 from django.db import models
+from django.db.models import F, Func, Q, Value
 
 from core.models import TenantScopedModel
 
@@ -34,6 +38,24 @@ class Membership(TenantScopedModel):
             models.CheckConstraint(
                 condition=models.Q(expiry_date__gte=models.F('start_date')),
                 name='membership_expiry_not_before_start',
+            ),
+            ExclusionConstraint(
+                name='membership_no_overlapping_active_dates',
+                expressions=[
+                    ('tenant', RangeOperators.EQUAL),
+                    ('member', RangeOperators.EQUAL),
+                    (
+                        Func(
+                            F('start_date'),
+                            F('expiry_date'),
+                            Value('[]'),
+                            function='daterange',
+                            output_field=DateRangeField(),
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=Q(status='active'),
             ),
         ]
         indexes = [

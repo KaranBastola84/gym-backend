@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -165,8 +166,11 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         expiring = self.create_membership(
             start=today - timedelta(days=25), expiry=today + timedelta(days=3)
         )
+        other = self.make_member(name='Other Active', phone='9800000003')
         self.create_membership(
-            start=today - timedelta(days=5), expiry=today + timedelta(days=24)
+            start=today - timedelta(days=5),
+            expiry=today + timedelta(days=24),
+            member=other,
         )
 
         listing = self.staff_client.get('/api/memberships/')
@@ -219,8 +223,11 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         in_grace = self.create_membership(
             start=today - timedelta(days=32), expiry=today - timedelta(days=2)
         )
+        other = self.make_member(name='Other Expired', phone='9800000004')
         outside = self.create_membership(
-            start=today - timedelta(days=40), expiry=today - timedelta(days=4)
+            start=today - timedelta(days=40),
+            expiry=today - timedelta(days=4),
+            member=other,
         )
 
         in_grace_detail = self.staff_client.get(f'/api/memberships/{in_grace.id}/')
@@ -241,8 +248,11 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         self.create_membership(
             start=today - timedelta(days=25), expiry=today + timedelta(days=2)
         )
+        other = self.make_member(name='Other Expiring', phone='9800000005')
         self.create_membership(
-            start=today - timedelta(days=10), expiry=today + timedelta(days=20)
+            start=today - timedelta(days=10),
+            expiry=today + timedelta(days=20),
+            member=other,
         )
 
         default = self.staff_client.get('/api/memberships/expiring/')
@@ -294,6 +304,46 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         self.assertEqual(response.data['invoice']['total'], '1800.00')
         self.assertEqual(Membership.all_objects.filter(member=self.member).count(), 2)
         self.assertTrue(AuditLog.objects.filter(action=AuditLog.Action.RENEW).exists())
+
+    def test_database_rejects_overlapping_active_memberships(self):
+        today = timezone.localdate()
+        self.create_membership(
+            start=today, expiry=today + timedelta(days=29), member=self.member
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.create_membership(
+                    start=today + timedelta(days=10),
+                    expiry=today + timedelta(days=40),
+                    member=self.member,
+                )
+
+        self.assertFalse(
+            Membership.all_objects.filter(
+                member=self.member,
+                start_date=today + timedelta(days=10),
+            ).exists()
+        )
+
+    def test_cancelled_overlap_and_other_member_overlap_are_allowed(self):
+        today = timezone.localdate()
+        self.create_membership(
+            start=today, expiry=today + timedelta(days=29), member=self.member
+        )
+        cancelled = self.create_membership(
+            start=today - timedelta(days=2),
+            expiry=today + timedelta(days=10),
+            status=Membership.Status.CANCELLED,
+            member=self.member,
+        )
+        other = self.make_member(name='Other Member', phone='9800000002')
+        other_membership = self.create_membership(
+            start=today, expiry=today + timedelta(days=29), member=other
+        )
+
+        self.assertEqual(cancelled.status, Membership.Status.CANCELLED)
+        self.assertEqual(other_membership.member, other)
 
     def test_renew_rejects_duplicate_renewal(self):
         today = timezone.localdate()
