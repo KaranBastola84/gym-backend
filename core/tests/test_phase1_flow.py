@@ -261,7 +261,10 @@ class Phase1EndToEndFlowTests(TestCase):
         self.assertEqual(staff.get('/api/reports/summary/').status_code, 403)
         self.assertEqual(staff.get('/api/audit-logs/').status_code, 403)
         self.assertEqual(staff.get('/api/settings/').status_code, 403)
-        self.assertEqual(staff.post('/api/expenses/', {'category': 'Rent', 'amount': '1.00'}).status_code, 403)
+        expense_denied = staff.post(
+            '/api/expenses/', {'category': 'Rent', 'amount': '1.00'}, format='json'
+        )
+        self.assertEqual(expense_denied.status_code, 403)
 
         # Admin records an expense; it lowers nothing in revenue but shows in reports.
         expense = admin.post(
