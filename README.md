@@ -19,6 +19,14 @@ venv/bin/python manage.py runserver
 
 API documentation: `/api/docs/` (OpenAPI schema at `/api/schema/`).
 
+## Production notes
+
+- All settings come from environment variables (see `.env.example`).
+- Logs are one JSON object per line, with a request ID. The API echoes an incoming `X-Request-ID` header or generates a new one.
+- Database connections are reused for 60 seconds by default (`DB_CONN_MAX_AGE`).
+- To use PgBouncer in transaction pooling mode, point `DB_HOST` and `DB_PORT` to PgBouncer and set `DB_DISABLE_SERVER_SIDE_CURSORS=1`.
+- Local SQL inspection: set `DJANGO_DEBUG=1` and `ENABLE_DEBUG_TOOLBAR=1`; set `INTERNAL_IPS` to your IP.
+
 ## Test and lint
 
 Tests use in-memory SQLite, so they need no database create rights:
