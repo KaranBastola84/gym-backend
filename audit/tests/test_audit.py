@@ -83,6 +83,31 @@ class AuditApiTests(TestCase):
         self.assertEqual(by_action.data['count'], 1)
         self.assertEqual(by_entity.data['count'], 1)
 
+    def test_admin_reads_one_entry_and_filters_by_date(self):
+        from django.utils import timezone
+
+        entry = record_audit(
+            actor=self.admin,
+            action=AuditLog.Action.PAYMENT,
+            entity_type=AuditLog.Entity.PAYMENT,
+            entity_id='5',
+            summary='Recorded payment',
+        )
+        today = timezone.localdate().isoformat()
+
+        detail = self.client.get(f'/api/audit-logs/{entry.id}/')
+        in_range = self.client.get(
+            '/api/audit-logs/', {'date_from': today, 'date_to': today}
+        )
+        out_of_range = self.client.get(
+            '/api/audit-logs/', {'date_from': '2000-01-01', 'date_to': '2000-01-02'}
+        )
+
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data['entity_id'], '5')
+        self.assertEqual(in_range.data['count'], 1)
+        self.assertEqual(out_of_range.data['count'], 0)
+
     def test_staff_cannot_read_audit_log(self):
         response = self.staff_client.get('/api/audit-logs/')
 

@@ -193,6 +193,26 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         self.assertEqual(detail.data['status'], 'expiring')
         self.assertFalse(detail.data['in_grace'])
 
+    def test_list_filters_by_member_and_search(self):
+        today = timezone.localdate()
+        self.create_membership(
+            start=today, expiry=today + timedelta(days=29), member=self.member
+        )
+        other = self.make_member(name='Ram Thapa', phone='9800000002')
+        self.create_membership(
+            start=today, expiry=today + timedelta(days=29), member=other
+        )
+
+        by_member = self.staff_client.get('/api/memberships/', {'member': self.member.id})
+        by_name = self.staff_client.get('/api/memberships/', {'search': 'ram'})
+        by_phone = self.staff_client.get('/api/memberships/', {'search': '9800000002'})
+
+        self.assertEqual(by_member.data['count'], 1)
+        self.assertEqual(by_member.data['results'][0]['member'], self.member.id)
+        self.assertEqual(by_name.data['count'], 1)
+        self.assertEqual(by_name.data['results'][0]['member_name'], 'Ram Thapa')
+        self.assertEqual(by_phone.data['count'], 1)
+
     def test_expired_membership_shows_grace_days(self):
         self.set_settings(grace_days=3)
         today = timezone.localdate()

@@ -222,6 +222,38 @@ class AttendanceApiTests(TestCase):
         self.assertEqual(by_date.data['count'], 2)
         self.assertEqual(other_day.data['count'], 0)
 
+    def test_list_filters_by_method_and_search(self):
+        self.check_in(member=self.member.id)
+        other = self.make_member(name='Ram Thapa', phone='9800000002')
+        self.make_membership(member=other)
+        self.check_in(member=other.id)
+
+        by_method = self.staff_client.get('/api/attendance/', {'method': 'manual'})
+        no_method = self.staff_client.get('/api/attendance/', {'method': 'fingerprint'})
+        by_search = self.staff_client.get('/api/attendance/', {'search': 'ram'})
+        by_phone = self.staff_client.get('/api/attendance/', {'search': '9800000002'})
+
+        self.assertEqual(by_method.data['count'], 2)
+        self.assertEqual(no_method.data['count'], 0)
+        self.assertEqual(by_search.data['count'], 1)
+        self.assertEqual(by_phone.data['count'], 1)
+
+    def test_ambiguous_name_or_phone_is_rejected(self):
+        twin = self.make_member(name=self.member.full_name, phone='9800000007')
+        self.make_membership(member=twin)
+        shared_phone = self.make_member(name='Phone Twin', phone='9800000008')
+        self.make_membership(member=shared_phone)
+        shared_second = self.make_member(name='Phone Twin 2', phone='9800000008')
+        self.make_membership(member=shared_second)
+
+        by_name = self.check_in(name=self.member.full_name)
+        by_phone = self.check_in(phone='9800000008')
+
+        self.assertEqual(by_name.status_code, 400)
+        self.assertEqual(by_name.data['code'], 'ambiguous_member')
+        self.assertEqual(by_phone.status_code, 400)
+        self.assertEqual(by_phone.data['code'], 'ambiguous_member')
+
     def test_archived_member_cannot_check_in(self):
         self.member.archived_at = timezone.now()
         self.member.save()

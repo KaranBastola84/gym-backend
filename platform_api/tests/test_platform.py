@@ -115,6 +115,31 @@ class PlatformApiTests(TestCase):
             [user['username'] for user in response.data['results']], ['admin-b']
         )
 
+    def test_owner_filters_and_reads_one_gym_and_account(self):
+        self.make_user('staff-a', self.gym_a)
+        self.make_user('inactive-a', self.gym_a).is_active = False
+        User.objects.filter(username='inactive-a').update(is_active=False)
+
+        gym_detail = self.client.get(f'/api/platform/gyms/{self.gym_a.id}/')
+        gym_search = self.client.get('/api/platform/gyms/', {'search': 'gym-b'})
+        user_detail = self.client.get(f'/api/platform/users/{self.admin_a.id}/')
+        by_role = self.client.get('/api/platform/users/', {'role': 'admin'})
+        active_only = self.client.get('/api/platform/users/', {'is_active': 'true'})
+        inactive_only = self.client.get('/api/platform/users/', {'is_active': 'false'})
+        by_search = self.client.get('/api/platform/users/', {'search': 'staff-a'})
+
+        self.assertEqual(gym_detail.status_code, 200)
+        self.assertEqual(gym_detail.data['slug'], 'gym-a')
+        self.assertEqual(gym_search.data['count'], 1)
+        self.assertEqual(gym_search.data['results'][0]['slug'], 'gym-b')
+        self.assertEqual(user_detail.status_code, 200)
+        self.assertEqual(user_detail.data['username'], 'admin-a')
+        self.assertEqual(by_role.data['count'], 3)
+        self.assertEqual(active_only.data['count'], 4)
+        self.assertEqual(inactive_only.data['count'], 1)
+        self.assertEqual(by_search.data['count'], 1)
+        self.assertEqual(by_search.data['results'][0]['username'], 'staff-a')
+
     def test_gym_admin_cannot_use_platform_endpoints(self):
         admin_client = self.client_for(self.admin_a)
 

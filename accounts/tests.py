@@ -262,6 +262,16 @@ class StaffManagementTests(AccountTestMixin, TestCase):
         self.assertEqual([row['username'] for row in admins.data['results']], ['admin-a'])
         self.assertEqual([row['username'] for row in search.data['results']], ['staff-a'])
 
+    def test_admin_filters_staff_by_active_state(self):
+        self.staff.is_active = False
+        self.staff.save(update_fields=['is_active'])
+
+        active = self.admin_client.get('/api/accounts/staff/', {'is_active': 'true'})
+        inactive = self.admin_client.get('/api/accounts/staff/', {'is_active': 'false'})
+
+        self.assertEqual([row['username'] for row in active.data['results']], ['admin-a'])
+        self.assertEqual([row['username'] for row in inactive.data['results']], ['staff-a'])
+
     def test_other_gym_accounts_are_not_found(self):
         response = self.admin_client.get(f'/api/accounts/staff/{self.other_admin.id}/')
 
@@ -392,6 +402,21 @@ class LoginHistoryTests(AccountTestMixin, TestCase):
         self.assertEqual(by_user.data[0]['identifier'], 'staff-a')
         self.assertTrue(all(row['identifier'] == 'staff-a' for row in by_user.data))
         self.assertEqual([row['action'] for row in by_action.data], ['failed'])
+
+    def test_history_filters_by_date(self):
+        from django.utils import timezone
+
+        today = timezone.localdate().isoformat()
+        today_history = self.admin_client.get(
+            '/api/accounts/auth/login-history/', {'date_from': today, 'date_to': today}
+        )
+        old_history = self.admin_client.get(
+            '/api/accounts/auth/login-history/',
+            {'date_from': '2000-01-01', 'date_to': '2000-01-02'},
+        )
+
+        self.assertGreaterEqual(len(today_history.data), 1)
+        self.assertEqual(old_history.data, [])
 
     def test_staff_cannot_read_login_history(self):
         response = self.staff_client.get('/api/accounts/auth/login-history/')
