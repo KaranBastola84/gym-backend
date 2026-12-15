@@ -1,4 +1,42 @@
+import logging
+import time
+import uuid
+
+from core.request_context import reset_request_id, set_request_id
 from core.tenancy import activate_tenant, clear_current_tenant
+
+logger = logging.getLogger('gymcms.request')
+
+
+class RequestIDMiddleware:
+    """Give each request an ID, echo it in the response and log one JSON line."""
+
+    header = 'X-Request-ID'
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        incoming = request.headers.get(self.header, '').strip()[:128]
+        request_id = incoming or uuid.uuid4().hex
+        token = set_request_id(request_id)
+        started = time.monotonic()
+        try:
+            response = self.get_response(request)
+            response[self.header] = request_id
+            logger.info(
+                'request completed',
+                extra={
+                    'request_id': request_id,
+                    'http_method': request.method,
+                    'path': request.path,
+                    'status_code': response.status_code,
+                    'duration_ms': round((time.monotonic() - started) * 1000, 2),
+                },
+            )
+            return response
+        finally:
+            reset_request_id(token)
 
 
 class TenantMiddleware:
