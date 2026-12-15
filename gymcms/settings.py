@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'memberships.apps.MembershipsConfig',
     'payments.apps.PaymentsConfig',
     'attendance.apps.AttendanceConfig',
+    'expenses.apps.ExpensesConfig',
     'rest_framework',
     'rest_framework.authtoken',
     'drf_spectacular',
