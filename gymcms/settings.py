@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'plans.apps.PlansConfig',
     'platform_api.apps.PlatformApiConfig',
     'audit.apps.AuditConfig',
+    'gym_settings.apps.GymSettingsConfig',
     'rest_framework',
     'rest_framework.authtoken',
     'drf_spectacular',
