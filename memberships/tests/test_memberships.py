@@ -295,6 +295,24 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         self.assertEqual(Membership.all_objects.filter(member=self.member).count(), 2)
         self.assertTrue(AuditLog.objects.filter(action=AuditLog.Action.RENEW).exists())
 
+    def test_renew_rejects_duplicate_renewal(self):
+        today = timezone.localdate()
+        old = self.create_membership(
+            start=today - timedelta(days=5), expiry=today + timedelta(days=10)
+        )
+
+        first = self.staff_client.post(
+            f'/api/memberships/{old.id}/renew/', {'plan': self.plan.id}, format='json'
+        )
+        second = self.staff_client.post(
+            f'/api/memberships/{old.id}/renew/', {'plan': self.plan.id}, format='json'
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.data['code'], 'membership_overlap')
+        self.assertEqual(Membership.all_objects.count(), 2)
+
     def test_renew_during_grace_starts_day_after_old_expiry(self):
         self.set_settings(grace_days=5)
         today = timezone.localdate()

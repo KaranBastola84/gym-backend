@@ -113,6 +113,21 @@ def renew_membership(*, membership, plan, user):
             new_start = membership.expiry_date + timedelta(days=1)
         else:
             new_start = today
+        has_overlap = (
+            Membership.all_objects.filter(
+                tenant=tenant,
+                member=member,
+                status=Membership.Status.ACTIVE,
+                expiry_date__gte=new_start,
+            )
+            .exclude(pk=membership.pk)
+            .exists()
+        )
+        if has_overlap:
+            raise DomainError(
+                'This member already has a membership for that period.',
+                code='membership_overlap',
+            )
         new_expiry = new_start + timedelta(days=plan.duration_days - 1)
         new_membership = Membership.all_objects.create(
             tenant=tenant,
