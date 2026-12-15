@@ -44,7 +44,7 @@ class StaffCreateSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
 
     class Meta(StaffSerializer.Meta):
-        fields = StaffSerializer.Meta.fields + ['password']
+        fields = [*StaffSerializer.Meta.fields, 'password']
 
     def validate_password(self, value):
         password_validation.validate_password(value)

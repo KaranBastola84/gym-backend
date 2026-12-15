@@ -8,10 +8,12 @@ from .models import LoginActivity, User
 class UserAdmin(DjangoUserAdmin):
     list_display = ['username', 'email', 'first_name', 'last_name', 'role', 'tenant', 'is_active']
     list_filter = ['role', 'tenant', 'is_active', 'is_staff', 'is_superuser']
-    fieldsets = DjangoUserAdmin.fieldsets + (
+    fieldsets = (
+        *DjangoUserAdmin.fieldsets,
         ('Gym CMS', {'fields': ('role', 'tenant')}),
     )
-    add_fieldsets = DjangoUserAdmin.add_fieldsets + (
+    add_fieldsets = (
+        *DjangoUserAdmin.add_fieldsets,
         ('Gym CMS', {'fields': ('email', 'role', 'tenant')}),
     )
 

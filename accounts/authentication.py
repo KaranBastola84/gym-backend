@@ -10,7 +10,7 @@ class ActiveTokenAuthentication(TokenAuthentication):
     """Reject tokens of deactivated users immediately."""
 
     def authenticate(self, request):
-        """Accepts a raw key, i.e. Swagger sends 'Bearer <key>' and clients may send 'Token <key>'."""
+        """Accepts a raw key: Swagger sends 'Bearer <key>', clients may send 'Token <key>'."""
         parts = get_authorization_header(request).split()
         if not parts:
             return None
@@ -22,8 +22,8 @@ class ActiveTokenAuthentication(TokenAuthentication):
             return None
         try:
             key = key.decode()
-        except UnicodeError:
-            raise exceptions.AuthenticationFailed(_('Invalid token header.'))
+        except UnicodeError as exc:
+            raise exceptions.AuthenticationFailed(_('Invalid token header.')) from exc
         user, token = self.authenticate_credentials(key)
         activate_tenant(user.tenant)
         return user, token

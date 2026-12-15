@@ -1,6 +1,6 @@
+from django.test import TestCase
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
-from django.test import TestCase
 
 from accounts.models import LoginActivity, User
 from core.models import Tenant
@@ -256,7 +256,9 @@ class StaffManagementTests(AccountTestMixin, TestCase):
         search = self.admin_client.get('/api/accounts/staff/', {'search': 'staff-a'})
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual({row['username'] for row in response.data['results']}, {'admin-a', 'staff-a'})
+        self.assertEqual(
+            {row['username'] for row in response.data['results']}, {'admin-a', 'staff-a'}
+        )
         self.assertEqual([row['username'] for row in admins.data['results']], ['admin-a'])
         self.assertEqual([row['username'] for row in search.data['results']], ['staff-a'])
 
@@ -291,7 +293,7 @@ class StaffManagementTests(AccountTestMixin, TestCase):
         self.assertTrue(self.admin.is_active)
 
     def test_deactivate_blocks_login_and_ends_sessions(self):
-        staff_client, login = self.login('staff-a')
+        staff_client, _ = self.login('staff-a')
 
         response = self.admin_client.post(f'/api/accounts/staff/{self.staff.id}/deactivate/')
         old_session = staff_client.get('/api/accounts/auth/me/')
