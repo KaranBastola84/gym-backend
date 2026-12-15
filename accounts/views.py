@@ -209,7 +209,9 @@ class StaffViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError(
                 {'is_active': 'You cannot deactivate your own account.'}
             )
-        serializer.save()
+        user = serializer.save()
+        if user.is_active is False:
+            Token.objects.filter(user=user).delete()
 
     @extend_schema(request=None, responses=StaffSerializer)
     @action(detail=True, methods=['post'])
