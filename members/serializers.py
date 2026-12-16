@@ -1,0 +1,146 @@
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+
+from attendance.selectors import list_member_attendance
+from attendance.serializers import AttendanceSerializer
+from gym_settings.services import get_settings
+from memberships.selectors import (
+    effective_status,
+    get_member_membership_status,
+    list_member_memberships,
+)
+from payments.selectors import get_member_balance, list_invoices, list_payments
+from payments.serializers import InvoiceListSerializer, PaymentListSerializer
+
+from .models import Member
+
+
+class MemberListSerializer(serializers.ModelSerializer):
+    status = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Member
+        fields = ['id', 'member_code', 'full_name', 'phone', 'status']
+        read_only_fields = fields
+
+
+class MemberDetailSerializer(serializers.ModelSerializer):
+    status = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Member
+        fields = [
+            'id',
+            'member_code',
+            'full_name',
+            'phone',
+            'address',
+            'date_of_birth',
+            'gender',
+            'emergency_contact_name',
+            'emergency_contact_phone',
+            'join_date',
+            'status',
+            'archived_at',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = fields
+
+
+class DuplicatePhoneWarningSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    message = serializers.CharField()
+    matches = MemberListSerializer(many=True)
+
+
+class MemberCreateResponseSerializer(MemberDetailSerializer):
+    warning = serializers.SerializerMethodField()
+
+    class Meta(MemberDetailSerializer.Meta):
+        fields = [*MemberDetailSerializer.Meta.fields, 'warning']
+        read_only_fields = fields
+
+    @extend_schema_field(DuplicatePhoneWarningSerializer(allow_null=True))
+    def get_warning(self, obj):
+        warning = self.context.get('warning')
+        if warning is None:
+            return None
+        return DuplicatePhoneWarningSerializer(warning).data
+
+
+class MemberCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Member
+        fields = [
+            'full_name',
+            'phone',
+            'address',
+            'date_of_birth',
+            'gender',
+            'emergency_contact_name',
+            'emergency_contact_phone',
+            'join_date',
+        ]
+        extra_kwargs = {'join_date': {'required': False}}
+
+    def validate_date_of_birth(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError('Date of birth cannot be in the future.')
+        return value
+
+
+class MemberUpdateSerializer(MemberCreateSerializer):
+    pass
+
+
+def _membership_data(membership, info):
+    return {
+        'id': membership.id,
+        'plan': membership.plan_id,
+        'plan_name': membership.plan.name,
+        'start_date': membership.start_date,
+        'expiry_date': membership.expiry_date,
+        'status': info['status'],
+        'in_grace': info['in_grace'],
+        'grace_days_left': info['grace_days_left'],
+        'cancel_reason': membership.cancel_reason,
+    }
+
+
+class MemberProfileSerializer(serializers.Serializer):
+    """Member with membership, payment and attendance history (FR-09)."""
+
+    def to_representation(self, member):
+        settings = get_settings(tenant=member.tenant)
+        today = timezone.localdate()
+        current, current_info = get_member_membership_status(
+            member=member,
+            today=today,
+            expiring_days=settings.expiring_days,
+            grace_days=settings.grace_days,
+        )
+        memberships = []
+        for membership in list_member_memberships(member=member):
+            info = effective_status(
+                membership,
+                today=today,
+                expiring_days=settings.expiring_days,
+                grace_days=settings.grace_days,
+            )
+            memberships.append(_membership_data(membership, info))
+        invoices = list_invoices(tenant=member.tenant, member_id=member.id)
+        payments = list_payments(tenant=member.tenant, member_id=member.id)[:20]
+        attendance = list_member_attendance(member=member)[:20]
+        return {
+            'member': MemberDetailSerializer(member).data,
+            'current_membership': (
+                _membership_data(current, current_info) if current else None
+            ),
+            'memberships': memberships,
+            'dues': str(get_member_balance(member=member)),
+            'invoices': InvoiceListSerializer(invoices, many=True).data,
+            'payments': PaymentListSerializer(payments, many=True).data,
+            'attendance': AttendanceSerializer(attendance, many=True).data,
+        }

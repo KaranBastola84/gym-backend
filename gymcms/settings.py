@@ -15,6 +15,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from core.cache_config import validate_cache_backend
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env', override=True)
@@ -29,7 +31,13 @@ SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
 
-ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',')
+def env_list(name):
+    return [item.strip() for item in os.environ.get(name, '').split(',') if item.strip()]
+
+
+ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS')
+CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS')
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
 
 # Application definition
 
@@ -40,31 +48,88 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.postgres',
+    'corsheaders',
+    'core.apps.CoreConfig',
     'accounts.apps.AccountsConfig',
+    'members.apps.MembersConfig',
+    'plans.apps.PlansConfig',
+    'platform_api.apps.PlatformApiConfig',
+    'audit.apps.AuditConfig',
+    'gym_settings.apps.GymSettingsConfig',
+    'memberships.apps.MembershipsConfig',
+    'payments.apps.PaymentsConfig',
+    'attendance.apps.AttendanceConfig',
+    'expenses.apps.ExpensesConfig',
+    'reports.apps.ReportsConfig',
     'rest_framework',
+    'rest_framework.authtoken',
     'drf_spectacular',
 ]
 AUTH_USER_MODEL = 'accounts.User'
 
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'accounts.authentication.ActiveTokenAuthentication',
+        'core.authentication.TenantSessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'core.pagination.DefaultPagination',
+    'PAGE_SIZE': 20,
+    'EXCEPTION_HANDLER': 'core.exceptions.envelope_exception_handler',
 }
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Gym CMS API',
-    'DESCRIPTION': 'API documentation for Gym CMS.',
+    'DESCRIPTION': (
+        'API documentation for Gym CMS.\n\n'
+        '**How to try it**\n\n'
+        '1. Call `POST /api/accounts/auth/login/` with a username or email and a password.\n'
+        '2. Click **Authorize** and paste the returned `token` (no prefix needed).\n'
+        '3. Call any other endpoint. The gym is taken from your account.\n\n'
+        'Platform endpoints (`/api/platform/...`) accept only a Django superuser.'
+    ),
     'VERSION': '1.0.0',
+    'ENUM_NAME_OVERRIDES': {
+        'PaymentMethod': 'payments.models.Payment.Method',
+        'AttendanceMethod': 'attendance.models.Attendance.Method',
+    },
+    'TAGS': [
+        {'name': 'Auth', 'description': 'Log in, log out, own profile and password.'},
+        {'name': 'Staff', 'description': "A gym's staff accounts. Admins only."},
+        {'name': 'Audit', 'description': 'Login, logout and failed-login history.'},
+        {'name': 'Members', 'description': "A gym's members. Staff and admins."},
+        {'name': 'Plans', 'description': "A gym's membership plans. Everyone reads; admins write."},
+        {
+            'name': 'Platform',
+            'description': 'Gyms and accounts across the whole platform. Platform owner only.',
+        },
+    ],
 }
 
 MIDDLEWARE = [
+    'core.middleware.RequestIDMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'core.middleware.TenantMiddleware',
 ]
+
+ENABLE_DEBUG_TOOLBAR = (
+    DEBUG and os.environ.get('ENABLE_DEBUG_TOOLBAR', '0') == '1'
+)
+if ENABLE_DEBUG_TOOLBAR:
+    INSTALLED_APPS.append('debug_toolbar')
+    MIDDLEWARE.insert(0, 'debug_toolbar.middleware.DebugToolbarMiddleware')
+    INTERNAL_IPS = env_list('INTERNAL_IPS') or ['127.0.0.1']
 
 ROOT_URLCONF = 'gymcms.urls'
 
@@ -97,6 +162,11 @@ DATABASES = {
         'PASSWORD': os.environ['DB_PASSWORD'],
         'HOST': os.environ['DB_HOST'],
         'PORT': os.environ['DB_PORT'],
+        'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
+        'CONN_HEALTH_CHECKS': True,
+        'DISABLE_SERVER_SIDE_CURSORS': (
+            os.environ.get('DB_DISABLE_SERVER_SIDE_CURSORS', '0') == '1'
+        ),
     }
 }
 
@@ -125,9 +195,45 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Kathmandu'
 
 USE_I18N = True
+
+
+# Cache: LocMem is for development only. Production must use Redis so all
+# workers see the same settings and invalidation.
+CACHE_BACKEND = os.environ.get(
+    'CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache'
+)
+validate_cache_backend(debug=DEBUG, backend=CACHE_BACKEND)
+CACHES = {
+    'default': {
+        'BACKEND': CACHE_BACKEND,
+        'LOCATION': os.environ.get('CACHE_LOCATION', 'gymcms-local'),
+    }
+}
+
+
+# Logging: one JSON object per line, with a request ID on each line
+LOG_LEVEL = os.environ.get('DJANGO_LOG_LEVEL', 'INFO').upper()
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'json': {'()': 'core.logging.JsonFormatter'},
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': LOG_LEVEL,
+    },
+}
 
 USE_TZ = True
 

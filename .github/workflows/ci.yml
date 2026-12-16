@@ -1,0 +1,54 @@
+# name: CI
+
+# on:
+#   push:
+#   pull_request:
+
+# permissions:
+#   contents: read
+
+# jobs:
+#   test:
+#     runs-on: ubuntu-latest
+#     timeout-minutes: 15
+#     services:
+#       postgres:
+#         image: postgres:16
+#         env:
+#           POSTGRES_DB: gym-cms
+#           POSTGRES_USER: gym
+#           POSTGRES_PASSWORD: postgres
+#         ports:
+#           - 5432:5432
+#         options: >-
+#           --health-cmd "pg_isready -U gym -d gym-cms"
+#           --health-interval 10s
+#           --health-timeout 5s
+#           --health-retries 5
+#     env:
+#       DJANGO_SECRET_KEY: ci-only-insecure-secret-key-change-me-0123456789abcdef
+#       DJANGO_DEBUG: "0"
+#       DJANGO_LOG_LEVEL: INFO
+#       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+#       CORS_ALLOWED_ORIGINS: http://localhost:5173
+#       CSRF_TRUSTED_ORIGINS: http://localhost:5173
+#       DB_NAME: gym-cms
+#       DB_USER: gym
+#       DB_PASSWORD: postgres
+#       DB_HOST: 127.0.0.1
+#       DB_PORT: 5432
+#       DB_CONN_MAX_AGE: 60
+#       DB_DISABLE_SERVER_SIDE_CURSORS: 0
+#       TEST_DB_NAME: test_gymcms
+#       CACHE_BACKEND: django.core.cache.backends.locmem.LocMemCache
+#       CACHE_LOCATION: gymcms-local
+#     steps:
+#       - uses: actions/checkout@v4
+#       - uses: actions/setup-python@v5
+#         with:
+#           python-version: '3.12'
+#           cache: pip
+#       - run: pip install -r requirements-dev.txt
+#       - run: ruff check .
+#       - run: python manage.py makemigrations --check --dry-run
+#       - run: pytest -q
