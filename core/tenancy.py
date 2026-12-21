@@ -1,6 +1,6 @@
 from contextvars import ContextVar
 
-_current_tenant = ContextVar('current_tenant', default=None)
+_current_tenant = ContextVar("current_tenant", default=None)
 
 
 class TenantNotSet(RuntimeError):
@@ -21,11 +21,9 @@ def clear_current_tenant():
 
 def require_tenant(user):
     """Return the user's gym, or fail with the standard tenant_not_set error."""
-    tenant = getattr(user, 'tenant', None)
+    tenant = getattr(user, "tenant", None)
     if tenant is None:
         from core.exceptions import DomainError
 
-        raise DomainError(
-            'This account is not attached to a tenant.', code='tenant_not_set'
-        )
+        raise DomainError("This account is not attached to a tenant.", code="tenant_not_set")
     return tenant

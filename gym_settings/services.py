@@ -7,23 +7,23 @@ from audit.services import record_audit
 from .models import GymSettings
 
 EDITABLE_FIELDS = (
-    'gym_name',
-    'gym_address',
-    'gym_phone',
-    'gym_email',
-    'receipt_header',
-    'receipt_footer',
-    'grace_days',
-    'expiring_days',
-    'reminder_days',
-    'discount_max_percent',
+    "gym_name",
+    "gym_address",
+    "gym_phone",
+    "gym_email",
+    "receipt_header",
+    "receipt_footer",
+    "grace_days",
+    "expiring_days",
+    "reminder_days",
+    "discount_max_percent",
 )
 
 SETTINGS_CACHE_TIMEOUT = 300
 
 
 def settings_cache_key(tenant):
-    return f'gym_settings:{tenant.pk}'
+    return f"gym_settings:{tenant.pk}"
 
 
 def get_settings(*, tenant):
@@ -33,7 +33,7 @@ def get_settings(*, tenant):
     if settings is None:
         settings, _ = GymSettings.objects.get_or_create(
             tenant=tenant,
-            defaults={'gym_name': tenant.name},
+            defaults={"gym_name": tenant.name},
         )
         cache.set(key, settings, timeout=SETTINGS_CACHE_TIMEOUT)
     return settings
@@ -43,7 +43,7 @@ def update_settings(*, tenant, data, user):
     with transaction.atomic():
         settings, _ = GymSettings.objects.get_or_create(
             tenant=tenant,
-            defaults={'gym_name': tenant.name},
+            defaults={"gym_name": tenant.name},
         )
         settings = GymSettings.objects.select_for_update().get(pk=settings.pk)
         old_values = {field: str(getattr(settings, field)) for field in data}
@@ -56,7 +56,7 @@ def update_settings(*, tenant, data, user):
             action=AuditLog.Action.UPDATE_SETTINGS,
             entity_type=AuditLog.Entity.SETTINGS,
             entity_id=settings.pk,
-            summary='Updated gym settings',
+            summary="Updated gym settings",
             old_values=old_values,
             new_values={field: str(getattr(settings, field)) for field in data},
         )

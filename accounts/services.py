@@ -11,28 +11,30 @@ from .models import LoginActivity, User
 
 
 def client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
     if forwarded:
-        return forwarded.split(',')[0].strip() or None
-    return request.META.get('REMOTE_ADDR') or None
+        return forwarded.split(",")[0].strip() or None
+    return request.META.get("REMOTE_ADDR") or None
 
 
 def record_login_activity(user, identifier, action, request):
     LoginActivity.objects.create(
         user=user,
         tenant=user.tenant if user else get_current_tenant(),
-        identifier=(identifier or '')[:150],
+        identifier=(identifier or "")[:150],
         action=action,
         ip_address=client_ip(request),
-        user_agent=request.META.get('HTTP_USER_AGENT', '')[:500],
+        user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
     )
 
 
 def login_user(*, user, request):
     """Return the user's token and record a successful login."""
+    now = timezone.now()
     token, _ = Token.objects.get_or_create(user=user)
-    user.last_login = timezone.now()
-    user.save(update_fields=['last_login'])
+    user.last_login = now
+    user.token_last_used_at = now
+    user.save(update_fields=["last_login", "token_last_used_at"])
     record_login_activity(user, user.username, LoginActivity.Action.LOGIN, request)
     return token
 
@@ -46,15 +48,42 @@ def change_password(*, user, new_password):
     """Change own password and replace the old token."""
     with transaction.atomic():
         user.set_password(new_password)
-        user.save(update_fields=['password'])
+        user.token_last_used_at = timezone.now()
+        user.save(update_fields=["password", "token_last_used_at"])
         Token.objects.filter(user=user).delete()
         token = Token.objects.create(user=user)
     return token
 
 
+def update_profile(*, user, data):
+    """Update the signed-in user's own profile fields."""
+    for field, value in data.items():
+        setattr(user, field, value)
+    user.save()
+    return user
+
+
+def create_gym_admin(*, gym, data, actor):
+    """Platform owner creates the first admin account of a gym."""
+    data = dict(data)
+    password = data.pop("password")
+    with transaction.atomic():
+        user = User.objects.create_user(password=password, role=User.Role.ADMIN, tenant=gym, **data)
+        record_audit(
+            actor=actor,
+            tenant=gym,
+            action=AuditLog.Action.CREATE,
+            entity_type=AuditLog.Entity.STAFF,
+            entity_id=user.id,
+            summary=f"Created account {user.username}",
+            new_values={"username": user.username, "role": user.role},
+        )
+    return user
+
+
 def create_staff(*, data, actor):
     data = dict(data)
-    password = data.pop('password')
+    password = data.pop("password")
     tenant = require_tenant(actor)
     with transaction.atomic():
         user = User.objects.create_user(password=password, tenant=tenant, **data)
@@ -63,19 +92,19 @@ def create_staff(*, data, actor):
             action=AuditLog.Action.CREATE,
             entity_type=AuditLog.Entity.STAFF,
             entity_id=user.id,
-            summary=f'Created account {user.username}',
-            new_values={'username': user.username, 'role': user.role},
+            summary=f"Created account {user.username}",
+            new_values={"username": user.username, "role": user.role},
         )
     return user
 
 
 def update_staff(*, user, data, actor):
     data = dict(data)
-    if user == actor and data.get('is_active') is False:
+    if user == actor and data.get("is_active") is False:
         raise DomainError(
-            'You cannot deactivate your own account.',
-            code='self_deactivation_not_allowed',
-            errors={'is_active': ['You cannot deactivate your own account.']},
+            "You cannot deactivate your own account.",
+            code="self_deactivation_not_allowed",
+            errors={"is_active": ["You cannot deactivate your own account."]},
         )
     with transaction.atomic():
         for field, value in data.items():
@@ -88,7 +117,7 @@ def update_staff(*, user, data, actor):
             action=AuditLog.Action.UPDATE,
             entity_type=AuditLog.Entity.STAFF,
             entity_id=user.id,
-            summary=f'Updated account {user.username}',
+            summary=f"Updated account {user.username}",
             new_values=data,
         )
     return user
@@ -97,32 +126,32 @@ def update_staff(*, user, data, actor):
 def deactivate_staff(*, user, actor):
     if user == actor:
         raise DomainError(
-            'You cannot deactivate your own account.',
-            code='self_deactivation_not_allowed',
+            "You cannot deactivate your own account.",
+            code="self_deactivation_not_allowed",
         )
     with transaction.atomic():
         user.is_active = False
-        user.save(update_fields=['is_active'])
+        user.save(update_fields=["is_active"])
         Token.objects.filter(user=user).delete()
         record_audit(
             actor=actor,
             action=AuditLog.Action.DEACTIVATE,
             entity_type=AuditLog.Entity.STAFF,
             entity_id=user.id,
-            summary=f'Deactivated account {user.username}',
+            summary=f"Deactivated account {user.username}",
         )
     return user
 
 
 def activate_staff(*, user, actor):
     user.is_active = True
-    user.save(update_fields=['is_active'])
+    user.save(update_fields=["is_active"])
     record_audit(
         actor=actor,
         action=AuditLog.Action.ACTIVATE,
         entity_type=AuditLog.Entity.STAFF,
         entity_id=user.id,
-        summary=f'Activated account {user.username}',
+        summary=f"Activated account {user.username}",
     )
     return user
 
@@ -130,13 +159,13 @@ def activate_staff(*, user, actor):
 def reset_staff_password(*, user, new_password, actor):
     with transaction.atomic():
         user.set_password(new_password)
-        user.save(update_fields=['password'])
+        user.save(update_fields=["password"])
         Token.objects.filter(user=user).delete()
         record_audit(
             actor=actor,
             action=AuditLog.Action.RESET_PASSWORD,
             entity_type=AuditLog.Entity.STAFF,
             entity_id=user.id,
-            summary=f'Reset password for {user.username}',
+            summary=f"Reset password for {user.username}",
         )
     return user

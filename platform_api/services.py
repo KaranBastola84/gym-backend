@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from accounts.models import User
+from accounts.services import create_gym_admin as create_tenant_admin
 from core.models import Tenant
 
 
@@ -11,14 +11,6 @@ def create_gym(*, data):
 
 
 @transaction.atomic
-def create_gym_admin(*, gym, data):
-    """Create an admin account inside one gym.
-
-    The platform owner uses this to hand a new gym its first admin. That admin
-    then creates the rest of the gym's accounts (FR-44).
-    """
-    data = dict(data)
-    password = data.pop('password')
-    return User.objects.create_user(
-        password=password, role=User.Role.ADMIN, tenant=gym, **data
-    )
+def create_gym_admin(*, gym, data, actor):
+    """Create an admin account inside one gym (FR-44)."""
+    return create_tenant_admin(gym=gym, data=data, actor=actor)

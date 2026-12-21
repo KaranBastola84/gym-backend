@@ -5,7 +5,7 @@ def list_audit_logs(
     *, tenant, actor_username=None, action=None, entity_type=None, date_from=None, date_to=None
 ):
     """Audit entries of one gym, newest first (FR-47)."""
-    queryset = AuditLog.objects.filter(tenant=tenant).select_related('actor')
+    queryset = AuditLog.objects.filter(tenant=tenant).select_related("actor")
     if actor_username:
         queryset = queryset.filter(actor__username__iexact=actor_username.strip())
     if action in AuditLog.Action.values:
@@ -16,4 +16,4 @@ def list_audit_logs(
         queryset = queryset.filter(created_at__date__gte=date_from)
     if date_to:
         queryset = queryset.filter(created_at__date__lte=date_to)
-    return queryset.order_by('-created_at', '-id')
+    return queryset.order_by("-created_at", "-id")

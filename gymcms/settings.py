@@ -19,153 +19,177 @@ from core.cache_config import validate_cache_backend
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / '.env', override=True)
+load_dotenv(BASE_DIR / ".env", override=False)
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
+DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
+
 
 def env_list(name):
-    return [item.strip() for item in os.environ.get(name, '').split(',') if item.strip()]
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
 
 
-ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS')
-CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS')
-CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+
+def env_bool(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value == "1"
+
+
+# Secure defaults in production; each one can be overridden from the environment.
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", not DEBUG)
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", not DEBUG)
+CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", not DEBUG)
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_SECURE_HSTS_SECONDS", "0" if DEBUG else "3600"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
 
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-    'django.contrib.postgres',
-    'corsheaders',
-    'core.apps.CoreConfig',
-    'accounts.apps.AccountsConfig',
-    'members.apps.MembersConfig',
-    'plans.apps.PlansConfig',
-    'platform_api.apps.PlatformApiConfig',
-    'audit.apps.AuditConfig',
-    'gym_settings.apps.GymSettingsConfig',
-    'memberships.apps.MembershipsConfig',
-    'payments.apps.PaymentsConfig',
-    'attendance.apps.AttendanceConfig',
-    'expenses.apps.ExpensesConfig',
-    'reports.apps.ReportsConfig',
-    'rest_framework',
-    'rest_framework.authtoken',
-    'drf_spectacular',
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.postgres",
+    "corsheaders",
+    "core.apps.CoreConfig",
+    "accounts.apps.AccountsConfig",
+    "members.apps.MembersConfig",
+    "plans.apps.PlansConfig",
+    "platform_api.apps.PlatformApiConfig",
+    "audit.apps.AuditConfig",
+    "gym_settings.apps.GymSettingsConfig",
+    "memberships.apps.MembershipsConfig",
+    "payments.apps.PaymentsConfig",
+    "attendance.apps.AttendanceConfig",
+    "expenses.apps.ExpensesConfig",
+    "reports.apps.ReportsConfig",
+    "rest_framework",
+    "rest_framework.authtoken",
+    "drf_spectacular",
 ]
-AUTH_USER_MODEL = 'accounts.User'
+AUTH_USER_MODEL = "accounts.User"
 
 REST_FRAMEWORK = {
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'accounts.authentication.ActiveTokenAuthentication',
-        'core.authentication.TenantSessionAuthentication',
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "accounts.authentication.ActiveTokenAuthentication",
+        "core.authentication.TenantSessionAuthentication",
     ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
     ],
-    'DEFAULT_PAGINATION_CLASS': 'core.pagination.DefaultPagination',
-    'PAGE_SIZE': 20,
-    'EXCEPTION_HANDLER': 'core.exceptions.envelope_exception_handler',
+    "DEFAULT_PAGINATION_CLASS": "core.pagination.DefaultPagination",
+    "PAGE_SIZE": 20,
+    "EXCEPTION_HANDLER": "core.exceptions.envelope_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/minute",
+        "user": "600/minute",
+        "login": "10/minute",
+    },
 }
 
 SPECTACULAR_SETTINGS = {
-    'TITLE': 'Gym CMS API',
-    'DESCRIPTION': (
-        'API documentation for Gym CMS.\n\n'
-        '**How to try it**\n\n'
-        '1. Call `POST /api/accounts/auth/login/` with a username or email and a password.\n'
-        '2. Click **Authorize** and paste the returned `token` (no prefix needed).\n'
-        '3. Call any other endpoint. The gym is taken from your account.\n\n'
-        'Platform endpoints (`/api/platform/...`) accept only a Django superuser.'
+    "TITLE": "Gym CMS API",
+    "DESCRIPTION": (
+        "API documentation for Gym CMS.\n\n"
+        "**How to try it**\n\n"
+        "1. Call `POST /api/accounts/auth/login/` with a username or email and a password.\n"
+        "2. Click **Authorize** and paste the returned `token` (no prefix needed).\n"
+        "3. Call any other endpoint. The gym is taken from your account.\n\n"
+        "Platform endpoints (`/api/platform/...`) accept only a Django superuser."
     ),
-    'VERSION': '1.0.0',
-    'ENUM_NAME_OVERRIDES': {
-        'PaymentMethod': 'payments.models.Payment.Method',
-        'AttendanceMethod': 'attendance.models.Attendance.Method',
+    "VERSION": "1.0.0",
+    "ENUM_NAME_OVERRIDES": {
+        "PaymentMethod": "payments.models.Payment.Method",
+        "AttendanceMethod": "attendance.models.Attendance.Method",
     },
-    'TAGS': [
-        {'name': 'Auth', 'description': 'Log in, log out, own profile and password.'},
-        {'name': 'Staff', 'description': "A gym's staff accounts. Admins only."},
-        {'name': 'Audit', 'description': 'Login, logout and failed-login history.'},
-        {'name': 'Members', 'description': "A gym's members. Staff and admins."},
-        {'name': 'Plans', 'description': "A gym's membership plans. Everyone reads; admins write."},
+    "TAGS": [
+        {"name": "Auth", "description": "Log in, log out, own profile and password."},
+        {"name": "Staff", "description": "A gym's staff accounts. Admins only."},
+        {"name": "Audit", "description": "Login, logout and failed-login history."},
+        {"name": "Members", "description": "A gym's members. Staff and admins."},
+        {"name": "Plans", "description": "A gym's membership plans. Everyone reads; admins write."},
         {
-            'name': 'Platform',
-            'description': 'Gyms and accounts across the whole platform. Platform owner only.',
+            "name": "Platform",
+            "description": "Gyms and accounts across the whole platform. Platform owner only.",
         },
     ],
 }
 
 MIDDLEWARE = [
-    'core.middleware.RequestIDMiddleware',
-    'django.middleware.security.SecurityMiddleware',
-    'corsheaders.middleware.CorsMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'core.middleware.TenantMiddleware',
+    "core.middleware.RequestIDMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.TenantMiddleware",
 ]
 
-ENABLE_DEBUG_TOOLBAR = (
-    DEBUG and os.environ.get('ENABLE_DEBUG_TOOLBAR', '0') == '1'
-)
+ENABLE_DEBUG_TOOLBAR = DEBUG and os.environ.get("ENABLE_DEBUG_TOOLBAR", "0") == "1"
 if ENABLE_DEBUG_TOOLBAR:
-    INSTALLED_APPS.append('debug_toolbar')
-    MIDDLEWARE.insert(0, 'debug_toolbar.middleware.DebugToolbarMiddleware')
-    INTERNAL_IPS = env_list('INTERNAL_IPS') or ['127.0.0.1']
+    INSTALLED_APPS.append("debug_toolbar")
+    MIDDLEWARE.insert(0, "debug_toolbar.middleware.DebugToolbarMiddleware")
+    INTERNAL_IPS = env_list("INTERNAL_IPS") or ["127.0.0.1"]
 
-ROOT_URLCONF = 'gymcms.urls'
+ROOT_URLCONF = "gymcms.urls"
 
 TEMPLATES = [
     {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = 'gymcms.wsgi.application'
+WSGI_APPLICATION = "gymcms.wsgi.application"
 
 
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ['DB_NAME'],
-        'USER': os.environ['DB_USER'],
-        'PASSWORD': os.environ['DB_PASSWORD'],
-        'HOST': os.environ['DB_HOST'],
-        'PORT': os.environ['DB_PORT'],
-        'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
-        'CONN_HEALTH_CHECKS': True,
-        'DISABLE_SERVER_SIDE_CURSORS': (
-            os.environ.get('DB_DISABLE_SERVER_SIDE_CURSORS', '0') == '1'
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ["DB_NAME"],
+        "USER": os.environ["DB_USER"],
+        "PASSWORD": os.environ["DB_PASSWORD"],
+        "HOST": os.environ["DB_HOST"],
+        "PORT": os.environ["DB_PORT"],
+        "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
+        "DISABLE_SERVER_SIDE_CURSORS": (
+            os.environ.get("DB_DISABLE_SERVER_SIDE_CURSORS", "0") == "1"
         ),
     }
 }
@@ -176,16 +200,16 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
 
@@ -193,45 +217,43 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = 'Asia/Kathmandu'
+TIME_ZONE = "Asia/Kathmandu"
 
 USE_I18N = True
 
 
 # Cache: LocMem is for development only. Production must use Redis so all
 # workers see the same settings and invalidation.
-CACHE_BACKEND = os.environ.get(
-    'CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache'
-)
+CACHE_BACKEND = os.environ.get("CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache")
 validate_cache_backend(debug=DEBUG, backend=CACHE_BACKEND)
 CACHES = {
-    'default': {
-        'BACKEND': CACHE_BACKEND,
-        'LOCATION': os.environ.get('CACHE_LOCATION', 'gymcms-local'),
+    "default": {
+        "BACKEND": CACHE_BACKEND,
+        "LOCATION": os.environ.get("CACHE_LOCATION", "gymcms-local"),
     }
 }
 
 
 # Logging: one JSON object per line, with a request ID on each line
-LOG_LEVEL = os.environ.get('DJANGO_LOG_LEVEL', 'INFO').upper()
+LOG_LEVEL = os.environ.get("DJANGO_LOG_LEVEL", "INFO").upper()
 
 LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'formatters': {
-        'json': {'()': 'core.logging.JsonFormatter'},
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": {"()": "core.logging.JsonFormatter"},
     },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'json',
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
         },
     },
-    'root': {
-        'handlers': ['console'],
-        'level': LOG_LEVEL,
+    "root": {
+        "handlers": ["console"],
+        "level": LOG_LEVEL,
     },
 }
 
@@ -241,14 +263,20 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "static/"
 
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+MAIL_BACKEND = os.environ.get(
+    "DJANGO_MAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    "default": {
+        "BACKEND": MAIL_BACKEND,
     },
 }

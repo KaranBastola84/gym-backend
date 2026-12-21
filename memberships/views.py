@@ -18,56 +18,54 @@ from .serializers import (
 )
 
 LIST_Parameters = [
-    OpenApiParameter('member', int, description='Only memberships of this member id.'),
+    OpenApiParameter("member", int, description="Only memberships of this member id."),
     OpenApiParameter(
-        'status',
+        "status",
         str,
         enum=list(selectors.STATUS_CHOICES),
-        default='all',
-        description='Filter by current status.',
+        default="all",
+        description="Filter by current status.",
     ),
-    OpenApiParameter('search', str, description='Match member name, phone or code.'),
+    OpenApiParameter("search", str, description="Match member name, phone or code."),
 ]
 EXPIRING_Parameters = [
     OpenApiParameter(
-        'days',
+        "days",
         int,
-        description='Days from today. Defaults to the gym setting expiring_days.',
+        description="Days from today. Defaults to the gym setting expiring_days.",
     ),
 ]
 
 
-@extend_schema(tags=['Memberships'])
+@extend_schema(tags=["Memberships"])
 @extend_schema_view(
     list=extend_schema(
-        summary='List memberships',
-        description=(
-            "Memberships of the signed-in user's gym with their current status (FR-16)."
-        ),
+        summary="List memberships",
+        description=("Memberships of the signed-in user's gym with their current status (FR-16)."),
         parameters=LIST_Parameters,
     ),
-    retrieve=extend_schema(summary='Get one membership'),
+    retrieve=extend_schema(summary="Get one membership"),
     create=extend_schema(
-        summary='Assign a plan to a member',
-        description='Creates the membership and its invoice (FR-14, FR-18).',
+        summary="Assign a plan to a member",
+        description="Creates the membership and its invoice (FR-14, FR-18).",
     ),
     renew=extend_schema(
-        summary='Renew a membership',
+        summary="Renew a membership",
         description=(
-            'Starts the day after the old expiry (also in grace), or today when late (FR-15).'
+            "Starts the day after the old expiry (also in grace), or today when late (FR-15)."
         ),
     ),
     upgrade=extend_schema(
-        summary='Upgrade a membership',
-        description='Switches plan today and credits the value of unused days (FR-15).',
+        summary="Upgrade a membership",
+        description="Switches plan today and credits the value of unused days (FR-15).",
     ),
     cancel=extend_schema(
-        summary='Cancel a membership',
-        description='Cancels with a reason. No automatic refund; dues stay payable (FR-15).',
+        summary="Cancel a membership",
+        description="Cancels with a reason. No automatic refund; dues stay payable (FR-15).",
     ),
     expiring=extend_schema(
-        summary='List memberships expiring soon',
-        description='Memberships that expire in the next days (FR-38).',
+        summary="List memberships expiring soon",
+        description="Memberships that expire in the next days (FR-38).",
         parameters=EXPIRING_Parameters,
     ),
 )
@@ -79,14 +77,12 @@ class MembershipViewSet(
     """Memberships of the signed-in user's gym. Staff and admins share these actions."""
 
     permission_classes = [IsAuthenticated]
-    http_method_names = ['get', 'post', 'head', 'options']
+    http_method_names = ["get", "post", "head", "options"]
 
     def _gym_settings(self):
-        if not hasattr(self, '_cached_gym_settings'):
-            tenant = getattr(self.request.user, 'tenant', None)
-            self._cached_gym_settings = (
-                get_settings(tenant=tenant) if tenant is not None else None
-            )
+        if not hasattr(self, "_cached_gym_settings"):
+            tenant = getattr(self.request.user, "tenant", None)
+            self._cached_gym_settings = get_settings(tenant=tenant) if tenant is not None else None
         return self._cached_gym_settings
 
     def get_serializer_context(self):
@@ -94,59 +90,53 @@ class MembershipViewSet(
         settings = self._gym_settings()
         context.update(
             {
-                'today': timezone.localdate(),
-                'expiring_days': settings.expiring_days if settings else 7,
-                'grace_days': settings.grace_days if settings else 0,
+                "today": timezone.localdate(),
+                "expiring_days": settings.expiring_days if settings else 7,
+                "grace_days": settings.grace_days if settings else 0,
             }
         )
         return context
 
     def get_queryset(self):
-        tenant = getattr(self.request.user, 'tenant', None)
+        tenant = getattr(self.request.user, "tenant", None)
         params = self.request.query_params
         context = self.get_serializer_context()
-        if self.action == 'retrieve':
+        if self.action == "retrieve":
             return selectors.list_memberships(tenant=tenant)
         return selectors.list_memberships(
             tenant=tenant,
-            status=params.get('status', 'all'),
-            member_id=params.get('member'),
-            search=params.get('search'),
-            today=context['today'],
-            expiring_days=context['expiring_days'],
-            grace_days=context['grace_days'],
+            status=params.get("status", "all"),
+            member_id=params.get("member"),
+            search=params.get("search"),
+            today=context["today"],
+            expiring_days=context["expiring_days"],
+            grace_days=context["grace_days"],
         )
 
     def get_serializer_class(self):
-        if self.action == 'list':
+        if self.action == "list":
             return MembershipListSerializer
-        if self.action == 'create':
+        if self.action == "create":
             return MembershipCreateSerializer
-        if self.action in ('renew', 'upgrade'):
+        if self.action in ("renew", "upgrade"):
             return MembershipPlanActionSerializer
-        if self.action == 'cancel':
+        if self.action == "cancel":
             return MembershipCancelSerializer
         return MembershipDetailSerializer
 
-    @extend_schema(
-        request=MembershipCreateSerializer, responses={201: MembershipDetailSerializer}
-    )
+    @extend_schema(request=MembershipCreateSerializer, responses={201: MembershipDetailSerializer})
     def create(self, request, *args, **kwargs):
-        serializer = MembershipCreateSerializer(
-            data=request.data, context={'request': request}
-        )
+        serializer = MembershipCreateSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         membership = services.assign_membership(
-            member=data['member'],
-            plan=data['plan'],
-            start_date=data.get('start_date'),
+            member=data["member"],
+            plan=data["plan"],
+            start_date=data.get("start_date"),
             user=request.user,
         )
         return Response(
-            MembershipDetailSerializer(
-                membership, context=self.get_serializer_context()
-            ).data,
+            MembershipDetailSerializer(membership, context=self.get_serializer_context()).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -154,21 +144,17 @@ class MembershipViewSet(
         request=MembershipPlanActionSerializer,
         responses={201: MembershipDetailSerializer},
     )
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def renew(self, request, pk=None):
-        serializer = MembershipPlanActionSerializer(
-            data=request.data, context={'request': request}
-        )
+        serializer = MembershipPlanActionSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         membership = services.renew_membership(
             membership=self.get_object(),
-            plan=serializer.validated_data['plan'],
+            plan=serializer.validated_data["plan"],
             user=request.user,
         )
         return Response(
-            MembershipDetailSerializer(
-                membership, context=self.get_serializer_context()
-            ).data,
+            MembershipDetailSerializer(membership, context=self.get_serializer_context()).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -176,64 +162,54 @@ class MembershipViewSet(
         request=MembershipPlanActionSerializer,
         responses={201: MembershipDetailSerializer},
     )
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def upgrade(self, request, pk=None):
-        serializer = MembershipPlanActionSerializer(
-            data=request.data, context={'request': request}
-        )
+        serializer = MembershipPlanActionSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         membership = services.upgrade_membership(
             membership=self.get_object(),
-            plan=serializer.validated_data['plan'],
+            plan=serializer.validated_data["plan"],
             user=request.user,
         )
         return Response(
-            MembershipDetailSerializer(
-                membership, context=self.get_serializer_context()
-            ).data,
+            MembershipDetailSerializer(membership, context=self.get_serializer_context()).data,
             status=status.HTTP_201_CREATED,
         )
 
-    @extend_schema(
-        request=MembershipCancelSerializer, responses=MembershipDetailSerializer
-    )
-    @action(detail=True, methods=['post'])
+    @extend_schema(request=MembershipCancelSerializer, responses=MembershipDetailSerializer)
+    @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         serializer = MembershipCancelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         membership = services.cancel_membership(
             membership=self.get_object(),
-            reason=serializer.validated_data['reason'],
+            reason=serializer.validated_data["reason"],
             user=request.user,
         )
         return Response(
-            MembershipDetailSerializer(
-                membership, context=self.get_serializer_context()
-            ).data
+            MembershipDetailSerializer(membership, context=self.get_serializer_context()).data
         )
 
     @extend_schema(
-        summary='List memberships expiring soon',
+        summary="List memberships expiring soon",
         parameters=EXPIRING_Parameters,
         responses=MembershipListSerializer(many=True),
     )
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=["get"])
     def expiring(self, request):
-        tenant = getattr(request.user, 'tenant', None)
+        tenant = getattr(request.user, "tenant", None)
         context = self.get_serializer_context()
-        days = context['expiring_days']
-        raw_days = request.query_params.get('days')
+        days = context["expiring_days"]
+        raw_days = request.query_params.get("days")
         if raw_days is not None:
             try:
                 parsed = int(raw_days)
             except ValueError:
                 parsed = -1
             if parsed < 0:
-                raise ValidationError({'days': 'Enter a whole number of days, 0 or more.'})
+                raise ValidationError({"days": "Enter a whole number of days, 0 or more."})
             days = parsed
-        queryset = selectors.list_expiring(
-            tenant=tenant, days=days, today=context['today']
-        )
+        queryset = selectors.list_expiring(tenant=tenant, days=days, today=context["today"])
         page = self.paginate_queryset(queryset)
         serializer = MembershipListSerializer(
             page if page is not None else queryset,

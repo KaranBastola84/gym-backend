@@ -9,9 +9,9 @@ class Member(TenantScopedModel):
     """A gym member. Members are records only; they have no login."""
 
     class Gender(models.TextChoices):
-        MALE = 'male', 'Male'
-        FEMALE = 'female', 'Female'
-        OTHER = 'other', 'Other'
+        MALE = "male", "Male"
+        FEMALE = "female", "Female"
+        OTHER = "other", "Other"
 
     member_code = models.CharField(max_length=20, editable=False)
     full_name = models.CharField(max_length=150)
@@ -26,25 +26,25 @@ class Member(TenantScopedModel):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name='members_created',
+        related_name="members_created",
         editable=False,
     )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=['tenant', 'member_code'], name='unique_member_code_per_tenant'
+                fields=["tenant", "member_code"], name="unique_member_code_per_tenant"
             )
         ]
         indexes = [
-            models.Index(fields=['tenant', 'phone']),
-            models.Index(fields=['tenant', 'full_name']),
-            models.Index(fields=['tenant', 'archived_at', 'full_name']),
+            models.Index(fields=["tenant", "phone"]),
+            models.Index(fields=["tenant", "full_name"]),
+            models.Index(fields=["tenant", "archived_at", "full_name"]),
         ]
 
     def __str__(self):
-        return f'{self.member_code} - {self.full_name}'
+        return f"{self.member_code} - {self.full_name}"
 
     @property
     def status(self):
-        return 'archived' if self.archived_at else 'active'
+        return "archived" if self.archived_at else "active"

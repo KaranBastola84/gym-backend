@@ -15,45 +15,43 @@ from .serializers import (
     PlatformUserSerializer,
 )
 
-GYM_SEARCH_Parameter = OpenApiParameter(
-    'search', str, description='Match gym name or slug.'
-)
+GYM_SEARCH_Parameter = OpenApiParameter("search", str, description="Match gym name or slug.")
 USER_Parameters = [
-    OpenApiParameter('gym', int, description='Only accounts of this gym id.'),
+    OpenApiParameter("gym", int, description="Only accounts of this gym id."),
     OpenApiParameter(
-        'role', str, enum=list(User.Role.values), description='Only accounts with this role.'
+        "role", str, enum=list(User.Role.values), description="Only accounts with this role."
     ),
     OpenApiParameter(
-        'is_active',
+        "is_active",
         str,
-        enum=['true', 'false'],
-        description='Only active or inactive accounts.',
+        enum=["true", "false"],
+        description="Only active or inactive accounts.",
     ),
     OpenApiParameter(
-        'search',
+        "search",
         str,
-        description='Match username, email, first name or last name.',
+        description="Match username, email, first name or last name.",
     ),
 ]
 
 
-@extend_schema(tags=['Platform'])
+@extend_schema(tags=["Platform"])
 @extend_schema_view(
     list=extend_schema(
-        summary='List all gyms',
-        description='Every gym on the platform. Platform owner only.',
+        summary="List all gyms",
+        description="Every gym on the platform. Platform owner only.",
         parameters=[GYM_SEARCH_Parameter],
     ),
-    retrieve=extend_schema(summary='Get one gym'),
+    retrieve=extend_schema(summary="Get one gym"),
     create=extend_schema(
-        summary='Create a gym',
-        description='Creates the gym. Add its first admin with POST /admins/ next.',
+        summary="Create a gym",
+        description="Creates the gym. Add its first admin with POST /admins/ next.",
     ),
     admins=extend_schema(
-        summary='List or create the gym admin',
+        summary="List or create the gym admin",
         description=(
-            'GET lists the admins of this gym. POST creates one admin account in '
-            'this gym, so it can log in and create the rest of its accounts.'
+            "GET lists the admins of this gym. POST creates one admin account in "
+            "this gym, so it can log in and create the rest of its accounts."
         ),
         request=GymAdminCreateSerializer,
         responses={200: PlatformUserSerializer(many=True), 201: PlatformUserSerializer},
@@ -72,13 +70,13 @@ class PlatformGymViewSet(
     """
 
     permission_classes = [IsAuthenticated, IsSuperUser]
-    http_method_names = ['get', 'post', 'head', 'options']
+    http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-        return selectors.list_gyms(search=self.request.query_params.get('search'))
+        return selectors.list_gyms(search=self.request.query_params.get("search"))
 
     def get_serializer_class(self):
-        if self.action == 'create':
+        if self.action == "create":
             return GymCreateSerializer
         return GymSerializer
 
@@ -89,31 +87,31 @@ class PlatformGymViewSet(
         gym = services.create_gym(data=serializer.validated_data)
         return Response(GymSerializer(gym).data, status=status.HTTP_201_CREATED)
 
-    @action(detail=True, methods=['get', 'post'], url_path='admins')
+    @action(detail=True, methods=["get", "post"], url_path="admins")
     def admins(self, request, pk=None):
         gym = self.get_object()
 
-        if request.method == 'POST':
+        if request.method == "POST":
             serializer = GymAdminCreateSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
-            user = services.create_gym_admin(gym=gym, data=serializer.validated_data)
-            return Response(
-                PlatformUserSerializer(user).data, status=status.HTTP_201_CREATED
+            user = services.create_gym_admin(
+                gym=gym, data=serializer.validated_data, actor=request.user
             )
+            return Response(PlatformUserSerializer(user).data, status=status.HTTP_201_CREATED)
 
         admins = self.paginate_queryset(selectors.list_gym_admins(gym=gym))
         serializer = PlatformUserSerializer(admins, many=True)
         return self.get_paginated_response(serializer.data)
 
 
-@extend_schema(tags=['Platform'])
+@extend_schema(tags=["Platform"])
 @extend_schema_view(
     list=extend_schema(
-        summary='List every account',
-        description='All accounts on all gyms, so the owner can see everyone.',
+        summary="List every account",
+        description="All accounts on all gyms, so the owner can see everyone.",
         parameters=USER_Parameters,
     ),
-    retrieve=extend_schema(summary='Get one account'),
+    retrieve=extend_schema(summary="Get one account"),
 )
 class PlatformUserViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
@@ -121,14 +119,14 @@ class PlatformUserViewSet(
     """Every account on the platform, so the owner can see all gyms at once."""
 
     permission_classes = [IsAuthenticated, IsSuperUser]
-    http_method_names = ['get', 'head', 'options']
+    http_method_names = ["get", "head", "options"]
     serializer_class = PlatformUserSerializer
 
     def get_queryset(self):
         params = self.request.query_params
         return selectors.list_users(
-            gym_id=params.get('gym'),
-            role=params.get('role'),
-            is_active=params.get('is_active'),
-            search=params.get('search'),
+            gym_id=params.get("gym"),
+            role=params.get("role"),
+            is_active=params.get("is_active"),
+            search=params.get("search"),
         )

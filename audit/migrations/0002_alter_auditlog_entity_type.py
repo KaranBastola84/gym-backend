@@ -4,15 +4,27 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('audit', '0001_initial'),
+        ("audit", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='auditlog',
-            name='entity_type',
-            field=models.CharField(choices=[('staff', 'Staff account'), ('plan', 'Plan'), ('membership', 'Membership'), ('invoice', 'Invoice'), ('payment', 'Payment'), ('settings', 'Gym settings'), ('expense', 'Expense'), ('payment_method', 'Payment method'), ('expense_category', 'Expense category')], max_length=40),
+            model_name="auditlog",
+            name="entity_type",
+            field=models.CharField(
+                choices=[
+                    ("staff", "Staff account"),
+                    ("plan", "Plan"),
+                    ("membership", "Membership"),
+                    ("invoice", "Invoice"),
+                    ("payment", "Payment"),
+                    ("settings", "Gym settings"),
+                    ("expense", "Expense"),
+                    ("payment_method", "Payment method"),
+                    ("expense_category", "Expense category"),
+                ],
+                max_length=40,
+            ),
         ),
     ]

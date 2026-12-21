@@ -6,33 +6,70 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
-        ('core', '0001_initial'),
+        ("core", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='Plan',
+            name="Plan",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('name', models.CharField(max_length=120)),
-                ('duration_days', models.PositiveIntegerField()),
-                ('price', models.DecimalField(decimal_places=2, max_digits=10)),
-                ('admission_fee', models.DecimalField(decimal_places=2, default=0, max_digits=10)),
-                ('included_services', models.TextField(blank=True)),
-                ('is_active', models.BooleanField(default=True)),
-                ('created_by', models.ForeignKey(editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='plans_created', to=settings.AUTH_USER_MODEL)),
-                ('tenant', models.ForeignKey(editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='core.tenant')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                ("name", models.CharField(max_length=120)),
+                ("duration_days", models.PositiveIntegerField()),
+                ("price", models.DecimalField(decimal_places=2, max_digits=10)),
+                ("admission_fee", models.DecimalField(decimal_places=2, default=0, max_digits=10)),
+                ("included_services", models.TextField(blank=True)),
+                ("is_active", models.BooleanField(default=True)),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        editable=False,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="plans_created",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "tenant",
+                    models.ForeignKey(
+                        editable=False,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="+",
+                        to="core.tenant",
+                    ),
+                ),
             ],
             options={
-                'indexes': [models.Index(fields=['tenant', 'is_active'], name='plans_plan_tenant__5ee035_idx'), models.Index(fields=['tenant', 'name'], name='plans_plan_tenant__ed353b_idx')],
-                'constraints': [models.CheckConstraint(condition=models.Q(('duration_days__gte', 1)), name='plan_duration_at_least_one_day'), models.CheckConstraint(condition=models.Q(('price__gte', 0)), name='plan_price_not_negative'), models.CheckConstraint(condition=models.Q(('admission_fee__gte', 0)), name='plan_admission_fee_not_negative')],
+                "indexes": [
+                    models.Index(
+                        fields=["tenant", "is_active"], name="plans_plan_tenant__5ee035_idx"
+                    ),
+                    models.Index(fields=["tenant", "name"], name="plans_plan_tenant__ed353b_idx"),
+                ],
+                "constraints": [
+                    models.CheckConstraint(
+                        condition=models.Q(("duration_days__gte", 1)),
+                        name="plan_duration_at_least_one_day",
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(("price__gte", 0)), name="plan_price_not_negative"
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(("admission_fee__gte", 0)),
+                        name="plan_admission_fee_not_negative",
+                    ),
+                ],
             },
         ),
     ]

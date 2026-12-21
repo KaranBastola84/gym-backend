@@ -15,38 +15,38 @@ from .serializers import (
 )
 
 SEARCH_Parameter = OpenApiParameter(
-    'search',
+    "search",
     str,
-    description='Match name, phone or member code.',
+    description="Match name, phone or member code.",
 )
 STATUS_Parameter = OpenApiParameter(
-    'status',
+    "status",
     str,
     enum=list(selectors.STATUS_CHOICES),
-    default='active',
-    description='Which members to list. Detail and archive work on any status.',
+    default="active",
+    description="Which members to list. Detail and archive work on any status.",
 )
 
 
-@extend_schema(tags=['Members'])
+@extend_schema(tags=["Members"])
 @extend_schema_view(
     list=extend_schema(
-        summary='List members',
-        description='Members of the signed-in user\'s gym. Archived members are hidden by default.',
+        summary="List members",
+        description="Members of the signed-in user's gym. Archived members are hidden by default.",
         parameters=[SEARCH_Parameter, STATUS_Parameter],
     ),
     retrieve=extend_schema(
-        summary='Get one member',
-        description='Returns the member with any status, including archived.',
+        summary="Get one member",
+        description="Returns the member with any status, including archived.",
     ),
-    create=extend_schema(summary='Register a member'),
-    partial_update=extend_schema(summary='Edit a member'),
-    archive=extend_schema(summary='Archive a member'),
+    create=extend_schema(summary="Register a member"),
+    partial_update=extend_schema(summary="Edit a member"),
+    archive=extend_schema(summary="Archive a member"),
     profile=extend_schema(
-        summary='Get member profile',
+        summary="Get member profile",
         description=(
-            'Member details with current membership, membership history, dues, '
-            'invoices and the latest 20 payments and visits (FR-09).'
+            "Member details with current membership, membership history, dues, "
+            "invoices and the latest 20 payments and visits (FR-09)."
         ),
         responses=MemberProfileSerializer,
     ),
@@ -59,24 +59,24 @@ class MemberViewSet(
     """Members of the signed-in user's gym. Staff and admins share these actions."""
 
     permission_classes = [IsAuthenticated]
-    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        status_filter = self.request.query_params.get('status', 'active')
-        if self.action in ('retrieve', 'profile'):
-            status_filter = 'all'
+        status_filter = self.request.query_params.get("status", "active")
+        if self.action in ("retrieve", "profile"):
+            status_filter = "all"
         if status_filter not in selectors.STATUS_CHOICES:
-            status_filter = 'active'
+            status_filter = "active"
         return selectors.list_members(
-            tenant=getattr(self.request.user, 'tenant', None),
-            search=self.request.query_params.get('search'),
+            tenant=getattr(self.request.user, "tenant", None),
+            search=self.request.query_params.get("search"),
             status=status_filter,
         )
 
     def get_serializer_class(self):
-        if self.action == 'list':
+        if self.action == "list":
             return MemberListSerializer
-        if self.action == 'retrieve':
+        if self.action == "retrieve":
             return MemberDetailSerializer
         return MemberCreateSerializer
 
@@ -87,15 +87,11 @@ class MemberViewSet(
     def create(self, request, *args, **kwargs):
         serializer = MemberCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        member = services.register_member(
-            data=serializer.validated_data, user=request.user
-        )
+        member = services.register_member(data=serializer.validated_data, user=request.user)
         warning = services.duplicate_phone_warning(
             tenant=member.tenant, phone=member.phone, exclude_member_id=member.pk
         )
-        response = MemberCreateResponseSerializer(
-            member, context={'warning': warning}
-        )
+        response = MemberCreateResponseSerializer(member, context={"warning": warning})
         return Response(response.data, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=MemberUpdateSerializer, responses=MemberDetailSerializer)
@@ -103,19 +99,17 @@ class MemberViewSet(
         member = self.get_object()
         serializer = MemberUpdateSerializer(member, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        member = services.update_member(
-            member=member, data=serializer.validated_data
-        )
+        member = services.update_member(member=member, data=serializer.validated_data)
         return Response(MemberDetailSerializer(member).data)
 
     @extend_schema(request=None, responses=MemberDetailSerializer)
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def archive(self, request, pk=None):
         member = services.archive_member(member=self.get_object())
         return Response(MemberDetailSerializer(member).data)
 
     @extend_schema(responses=MemberProfileSerializer)
-    @action(detail=True, methods=['get'])
+    @action(detail=True, methods=["get"])
     def profile(self, request, pk=None):
         member = self.get_object()
         return Response(MemberProfileSerializer(member).data)

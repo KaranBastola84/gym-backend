@@ -12,12 +12,12 @@ PASSWORD = f.PASSWORD
 def login_client(username, password=PASSWORD):
     client = APIClient()
     response = client.post(
-        '/api/accounts/auth/login/',
-        {'username': username, 'password': password},
-        format='json',
+        "/api/accounts/auth/login/",
+        {"username": username, "password": password},
+        format="json",
     )
     assert response.status_code == 200, response.data
-    client.credentials(HTTP_AUTHORIZATION=f'Bearer {response.data["token"]}')
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['token']}")
     return client
 
 
@@ -28,13 +28,9 @@ def gym(db):
     admin = f.AdminFactory(tenant=tenant)
     staff = f.StaffFactory(tenant=tenant)
     plan = f.PlanFactory(tenant=tenant, created_by=admin)
-    members = [
-        f.MemberFactory(tenant=tenant, created_by=admin) for _ in range(3)
-    ]
+    members = [f.MemberFactory(tenant=tenant, created_by=admin) for _ in range(3)]
     memberships = [
-        f.MembershipFactory(
-            tenant=tenant, member=member, plan=plan, created_by=admin
-        )
+        f.MembershipFactory(tenant=tenant, member=member, plan=plan, created_by=admin)
         for member in members
     ]
     invoices = [
@@ -67,16 +63,16 @@ def gym(db):
 @pytest.mark.django_db
 def test_list_endpoints_use_a_fixed_number_of_queries(gym, django_assert_num_queries):
     endpoints = [
-        (gym.staff_client, '/api/members/', 4),
-        (gym.staff_client, '/api/plans/', 4),
-        (gym.staff_client, '/api/memberships/', 5),
-        (gym.staff_client, '/api/memberships/expiring/', 4),
-        (gym.staff_client, '/api/invoices/', 4),
-        (gym.staff_client, '/api/payments/', 4),
-        (gym.staff_client, '/api/attendance/', 4),
-        (gym.admin_client, '/api/expenses/', 4),
-        (gym.admin_client, '/api/accounts/staff/', 4),
-        (gym.admin_client, '/api/audit-logs/', 4),
+        (gym.staff_client, "/api/members/", 4),
+        (gym.staff_client, "/api/plans/", 4),
+        (gym.staff_client, "/api/memberships/", 5),
+        (gym.staff_client, "/api/memberships/expiring/", 4),
+        (gym.staff_client, "/api/invoices/", 4),
+        (gym.staff_client, "/api/payments/", 4),
+        (gym.staff_client, "/api/attendance/", 4),
+        (gym.admin_client, "/api/expenses/", 4),
+        (gym.admin_client, "/api/accounts/staff/", 4),
+        (gym.admin_client, "/api/audit-logs/", 4),
     ]
     for client, url, expected in endpoints:
         with django_assert_num_queries(expected, exact=True):
@@ -93,42 +89,40 @@ def test_platform_lists_have_no_n_plus_one(gym, django_assert_num_queries):
     owner_client = login_client(owner.username)
 
     with django_assert_num_queries(3):
-        users = owner_client.get('/api/platform/users/')
+        users = owner_client.get("/api/platform/users/")
     with django_assert_num_queries(4):
-        admins = owner_client.get(f'/api/platform/gyms/{gym_two.id}/admins/')
+        admins = owner_client.get(f"/api/platform/gyms/{gym_two.id}/admins/")
     with django_assert_num_queries(3):
-        gyms = owner_client.get('/api/platform/gyms/')
+        gyms = owner_client.get("/api/platform/gyms/")
 
-    assert users.data['count'] == 5
-    assert admins.data['count'] == 2
-    assert gyms.data['count'] == 2
+    assert users.data["count"] == 5
+    assert admins.data["count"] == 2
+    assert gyms.data["count"] == 2
 
 
 @pytest.mark.django_db
 def test_member_profile_query_count_is_fixed(gym, django_assert_num_queries):
     with django_assert_num_queries(12):
-        response = gym.staff_client.get(
-            f'/api/members/{gym.member.id}/profile/'
-        )
+        response = gym.staff_client.get(f"/api/members/{gym.member.id}/profile/")
 
     assert response.status_code == 200, response.data
-    assert response.data['dues'] == '2000.00'
+    assert response.data["dues"] == "2000.00"
 
 
 @pytest.mark.django_db
 def test_dashboard_and_report_query_counts_are_fixed(gym, django_assert_num_queries):
     with django_assert_num_queries(10):
-        dashboard = gym.admin_client.get('/api/dashboard/')
+        dashboard = gym.admin_client.get("/api/dashboard/")
     with django_assert_num_queries(8):
-        staff_dashboard = gym.staff_client.get('/api/dashboard/')
+        staff_dashboard = gym.staff_client.get("/api/dashboard/")
     with django_assert_num_queries(11):
-        report = gym.admin_client.get('/api/reports/summary/')
+        report = gym.admin_client.get("/api/reports/summary/")
 
     assert dashboard.status_code == 200, dashboard.data
     assert staff_dashboard.status_code == 200, staff_dashboard.data
     assert report.status_code == 200, report.data
-    assert dashboard.data['active_members'] == 3
-    assert dashboard.data['today_check_ins'] == 3
-    assert dashboard.data['total_dues'] == '6000.00'
-    assert report.data['revenue'] == '1500.00'
-    assert report.data['expenses'] == '1400.00'
+    assert dashboard.data["active_members"] == 3
+    assert dashboard.data["today_check_ins"] == 3
+    assert dashboard.data["total_dues"] == "6000.00"
+    assert report.data["revenue"] == "1500.00"
+    assert report.data["expenses"] == "1400.00"

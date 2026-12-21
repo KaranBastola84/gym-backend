@@ -5,7 +5,7 @@ from django.db import models
 
 class UserManager(DjangoUserManager):
     def create_superuser(self, username, email=None, password=None, **extra_fields):
-        extra_fields.setdefault('role', User.Role.ADMIN)
+        extra_fields.setdefault("role", User.Role.ADMIN)
         return super().create_superuser(username, email, password, **extra_fields)
 
 
@@ -13,18 +13,19 @@ class User(AbstractUser):
     """Staff account. Members do not have accounts"""
 
     class Role(models.TextChoices):
-        ADMIN = 'admin', 'Admin'
-        STAFF = 'staff', 'Staff'
+        ADMIN = "admin", "Admin"
+        STAFF = "staff", "Staff"
 
-    email = models.EmailField('email address', unique=True)
+    email = models.EmailField("email address", unique=True)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STAFF)
     tenant = models.ForeignKey(
-        'core.Tenant',
+        "core.Tenant",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
-        related_name='users',
+        related_name="users",
     )
+    token_last_used_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = UserManager()
 
@@ -38,23 +39,23 @@ class LoginActivity(models.Model):
     """Login, logout and failed-login trail"""
 
     class Action(models.TextChoices):
-        LOGIN = 'login', 'Login'
-        LOGOUT = 'logout', 'Logout'
-        FAILED = 'failed', 'Failed login'
+        LOGIN = "login", "Login"
+        LOGOUT = "logout", "Logout"
+        FAILED = "failed", "Failed login"
 
     user = models.ForeignKey(
         User,
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
-        related_name='login_activity',
+        related_name="login_activity",
     )
     tenant = models.ForeignKey(
-        'core.Tenant',
+        "core.Tenant",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
-        related_name='login_activity',
+        related_name="login_activity",
     )
     identifier = models.CharField(max_length=150, blank=True)
     action = models.CharField(max_length=10, choices=Action.choices)
@@ -63,9 +64,9 @@ class LoginActivity(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['-created_at']
-        verbose_name_plural = 'login activity'
-        indexes = [models.Index(fields=['tenant', '-created_at'])]
+        ordering = ["-created_at"]
+        verbose_name_plural = "login activity"
+        indexes = [models.Index(fields=["tenant", "-created_at"])]
 
     def __str__(self):
-        return f'{self.identifier or self.user} - {self.action} at {self.created_at:%Y-%m-%d %H:%M}'
+        return f"{self.identifier or self.user} - {self.action} at {self.created_at:%Y-%m-%d %H:%M}"

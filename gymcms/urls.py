@@ -14,33 +14,34 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('api/accounts/', include('accounts.urls')),
-    path('api/', include('members.urls')),
-    path('api/', include('plans.urls')),
-    path('api/platform/', include('platform_api.urls')),
-    path('api/', include('audit.urls')),
-    path('api/', include('gym_settings.urls')),
-    path('api/', include('payments.urls')),
-    path('api/', include('memberships.urls')),
-    path('api/', include('attendance.urls')),
-    path('api/', include('expenses.urls')),
-    path('api/', include('reports.urls')),
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path("admin/", admin.site.urls),
+    path("api/accounts/", include("accounts.urls")),
+    path("api/", include("members.urls")),
+    path("api/", include("plans.urls")),
+    path("api/platform/", include("platform_api.urls")),
+    path("api/", include("audit.urls")),
+    path("api/", include("gym_settings.urls")),
+    path("api/", include("payments.urls")),
+    path("api/", include("memberships.urls")),
+    path("api/", include("attendance.urls")),
+    path("api/", include("expenses.urls")),
+    path("api/", include("reports.urls")),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
-        'api/docs/',
-        SpectacularSwaggerView.as_view(url_name='schema'),
-        name='swagger-ui',
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema"),
+        name="swagger-ui",
     ),
 ]
 
-if getattr(settings, 'ENABLE_DEBUG_TOOLBAR', False):
+if getattr(settings, "ENABLE_DEBUG_TOOLBAR", False):
     import debug_toolbar
 
-    urlpatterns = [path('__debug__/', include(debug_toolbar.urls)), *urlpatterns]
+    urlpatterns = [path("__debug__/", include(debug_toolbar.urls)), *urlpatterns]

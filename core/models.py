@@ -15,7 +15,7 @@ class TimeStampedModel(models.Model):
 class Tenant(TimeStampedModel):
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=60, unique=True)
-    timezone = models.CharField(max_length=63, default='Asia/Kathmandu')
+    timezone = models.CharField(max_length=63, default="Asia/Kathmandu")
     is_active = models.BooleanField(default=True)
 
     def __str__(self):
@@ -25,9 +25,7 @@ class Tenant(TimeStampedModel):
 class TenantScopedModel(TimeStampedModel):
     """Every business table inherits this so tenant filtering cannot be forgotten."""
 
-    tenant = models.ForeignKey(
-        Tenant, on_delete=models.PROTECT, related_name='+', editable=False
-    )
+    tenant = models.ForeignKey(Tenant, on_delete=models.PROTECT, related_name="+", editable=False)
 
     objects = TenantManager()
     all_objects = models.Manager()
@@ -39,6 +37,6 @@ class TenantScopedModel(TimeStampedModel):
         if self.tenant_id is None:
             tenant = get_current_tenant()
             if tenant is None:
-                raise TenantNotSet(f'No current tenant while saving {type(self).__name__}.')
+                raise TenantNotSet(f"No current tenant while saving {type(self).__name__}.")
             self.tenant = tenant
         super().save(*args, **kwargs)

@@ -14,23 +14,23 @@ from memberships.models import Membership
 from payments.models import Invoice, Payment
 from plans.models import Plan
 
-PASSWORD = 'Str0ng-Pass-9931'
+PASSWORD = "Str0ng-Pass-9931"
 
 
 class TenantFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Tenant
 
-    name = factory.Sequence(lambda n: f'Gym {n}')
-    slug = factory.Sequence(lambda n: f'gym-{n}')
+    name = factory.Sequence(lambda n: f"Gym {n}")
+    slug = factory.Sequence(lambda n: f"gym-{n}")
 
 
 class UserFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = User
 
-    username = factory.Sequence(lambda n: f'user{n}')
-    email = factory.LazyAttribute(lambda o: f'{o.username}@example.com')
+    username = factory.Sequence(lambda n: f"user{n}")
+    email = factory.LazyAttribute(lambda o: f"{o.username}@example.com")
     password = factory.LazyFunction(lambda: make_password(PASSWORD))
     role = User.Role.STAFF
     tenant = factory.SubFactory(TenantFactory)
@@ -57,10 +57,10 @@ class PlanFactory(factory.django.DjangoModelFactory):
         model = Plan
 
     tenant = factory.SubFactory(TenantFactory)
-    name = factory.Sequence(lambda n: f'Plan {n}')
+    name = factory.Sequence(lambda n: f"Plan {n}")
     duration_days = 30
-    price = Decimal('1500.00')
-    admission_fee = Decimal('500.00')
+    price = Decimal("1500.00")
+    admission_fee = Decimal("500.00")
     created_by = factory.SubFactory(AdminFactory)
 
 
@@ -69,9 +69,9 @@ class MemberFactory(factory.django.DjangoModelFactory):
         model = Member
 
     tenant = factory.SubFactory(TenantFactory)
-    member_code = factory.Sequence(lambda n: f'M-{n:06d}')
-    full_name = factory.Sequence(lambda n: f'Member {n}')
-    phone = factory.Sequence(lambda n: f'98000{n:05d}')
+    member_code = factory.Sequence(lambda n: f"M-{n:06d}")
+    full_name = factory.Sequence(lambda n: f"Member {n}")
+    phone = factory.Sequence(lambda n: f"98000{n:05d}")
     join_date = factory.LazyFunction(timezone.localdate)
     created_by = factory.SubFactory(AdminFactory)
 
@@ -84,9 +84,7 @@ class MembershipFactory(factory.django.DjangoModelFactory):
     member = factory.SubFactory(MemberFactory)
     plan = factory.SubFactory(PlanFactory)
     start_date = factory.LazyFunction(timezone.localdate)
-    expiry_date = factory.LazyFunction(
-        lambda: timezone.localdate() + timezone.timedelta(days=29)
-    )
+    expiry_date = factory.LazyFunction(lambda: timezone.localdate() + timezone.timedelta(days=29))
     created_by = factory.SubFactory(AdminFactory)
 
 
@@ -95,15 +93,15 @@ class InvoiceFactory(factory.django.DjangoModelFactory):
         model = Invoice
 
     tenant = factory.SubFactory(TenantFactory)
-    number = factory.Sequence(lambda n: f'INV-{n:06d}')
+    number = factory.Sequence(lambda n: f"INV-{n:06d}")
     member = factory.SubFactory(MemberFactory)
     membership = factory.SubFactory(MembershipFactory)
     invoice_type = Invoice.Type.NEW
-    plan_name = 'Monthly'
-    plan_price = Decimal('1500.00')
-    admission_fee = Decimal('500.00')
-    credit_amount = Decimal('0.00')
-    total = Decimal('2000.00')
+    plan_name = "Monthly"
+    plan_price = Decimal("1500.00")
+    admission_fee = Decimal("500.00")
+    credit_amount = Decimal("0.00")
+    total = Decimal("2000.00")
     created_by = factory.SubFactory(AdminFactory)
 
 
@@ -113,7 +111,7 @@ class PaymentFactory(factory.django.DjangoModelFactory):
 
     tenant = factory.SubFactory(TenantFactory)
     invoice = factory.SubFactory(InvoiceFactory)
-    amount = Decimal('500.00')
+    amount = Decimal("500.00")
     method = Payment.Method.CASH
     paid_at = factory.LazyFunction(timezone.localdate)
     received_by = factory.SubFactory(StaffFactory)
@@ -134,9 +132,9 @@ class ExpenseFactory(factory.django.DjangoModelFactory):
         model = Expense
 
     tenant = factory.SubFactory(TenantFactory)
-    category = 'Rent'
-    description = 'Monthly rent'
-    amount = Decimal('700.00')
+    category = "Rent"
+    description = "Monthly rent"
+    amount = Decimal("700.00")
     expense_date = factory.LazyFunction(timezone.localdate)
     recorded_by = factory.SubFactory(AdminFactory)
 
@@ -150,4 +148,4 @@ class AuditLogFactory(factory.django.DjangoModelFactory):
     action = AuditLog.Action.CREATE
     entity_type = AuditLog.Entity.PLAN
     entity_id = factory.Sequence(str)
-    summary = 'Test entry'
+    summary = "Test entry"

@@ -16,21 +16,19 @@ from payments.services import create_membership_invoice
 
 from .models import Membership
 
-ZERO = Decimal('0.00')
+ZERO = Decimal("0.00")
 
 
 def _lock_member(*, tenant, member):
     locked = Member.all_objects.select_for_update().get(pk=member.pk, tenant=tenant)
     if locked.archived_at is not None:
-        raise DomainError(
-            'An archived member cannot get a membership.', code='member_archived'
-        )
+        raise DomainError("An archived member cannot get a membership.", code="member_archived")
     return locked
 
 
 def _require_plan(*, tenant, plan):
     if plan.tenant_id != tenant.id or not plan.is_active:
-        raise DomainError('This plan is not active.', code='plan_inactive')
+        raise DomainError("This plan is not active.", code="plan_inactive")
     return plan
 
 
@@ -53,8 +51,8 @@ def assign_membership(*, member, plan, user, start_date=None):
         ).exists()
         if has_current:
             raise DomainError(
-                'This member already has an active membership.',
-                code='active_membership_exists',
+                "This member already has an active membership.",
+                code="active_membership_exists",
             )
         expiry_date = start_date + timedelta(days=plan.duration_days - 1)
         membership = Membership.all_objects.create(
@@ -77,13 +75,13 @@ def assign_membership(*, member, plan, user, start_date=None):
             action=AuditLog.Action.ASSIGN,
             entity_type=AuditLog.Entity.MEMBERSHIP,
             entity_id=membership.id,
-            summary=f'Assigned {plan.name} to {member.member_code}',
+            summary=f"Assigned {plan.name} to {member.member_code}",
             new_values={
-                'member': member.member_code,
-                'plan': plan.name,
-                'start_date': str(start_date),
-                'expiry_date': str(expiry_date),
-                'invoice': invoice.number,
+                "member": member.member_code,
+                "plan": plan.name,
+                "start_date": str(start_date),
+                "expiry_date": str(expiry_date),
+                "invoice": invoice.number,
             },
         )
     return membership
@@ -96,7 +94,7 @@ def renew_membership(*, membership, plan, user):
         membership = _lock_membership(tenant=tenant, membership=membership)
         if membership.status == Membership.Status.CANCELLED:
             raise DomainError(
-                'A cancelled membership cannot be renewed.', code='membership_cancelled'
+                "A cancelled membership cannot be renewed.", code="membership_cancelled"
             )
         member = _lock_member(tenant=tenant, member=membership.member)
         plan = _require_plan(tenant=tenant, plan=plan)
@@ -118,8 +116,8 @@ def renew_membership(*, membership, plan, user):
         )
         if has_overlap:
             raise DomainError(
-                'This member already has a membership for that period.',
-                code='membership_overlap',
+                "This member already has a membership for that period.",
+                code="membership_overlap",
             )
         new_expiry = new_start + timedelta(days=plan.duration_days - 1)
         new_membership = Membership.all_objects.create(
@@ -142,17 +140,17 @@ def renew_membership(*, membership, plan, user):
             action=AuditLog.Action.RENEW,
             entity_type=AuditLog.Entity.MEMBERSHIP,
             entity_id=new_membership.id,
-            summary=f'Renewed {member.member_code} with {plan.name}',
+            summary=f"Renewed {member.member_code} with {plan.name}",
             old_values={
-                'membership': membership.id,
-                'expiry_date': str(membership.expiry_date),
+                "membership": membership.id,
+                "expiry_date": str(membership.expiry_date),
             },
             new_values={
-                'membership': new_membership.id,
-                'plan': plan.name,
-                'start_date': str(new_start),
-                'expiry_date': str(new_expiry),
-                'invoice': invoice.number,
+                "membership": new_membership.id,
+                "plan": plan.name,
+                "start_date": str(new_start),
+                "expiry_date": str(new_expiry),
+                "invoice": invoice.number,
             },
         )
     return new_membership
@@ -169,9 +167,7 @@ def _unused_days_credit(*, membership, invoice, today):
     remaining_days = max((membership.expiry_date - today).days + 1, 0)
     if remaining_days == 0:
         return ZERO
-    return (paid * remaining_days / total_days).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+    return (paid * remaining_days / total_days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def upgrade_membership(*, membership, plan, user):
@@ -181,27 +177,21 @@ def upgrade_membership(*, membership, plan, user):
         membership = _lock_membership(tenant=tenant, membership=membership)
         if membership.status == Membership.Status.CANCELLED:
             raise DomainError(
-                'A cancelled membership cannot be upgraded.',
-                code='membership_cancelled',
+                "A cancelled membership cannot be upgraded.",
+                code="membership_cancelled",
             )
         if plan.pk == membership.plan_id:
-            raise DomainError(
-                'Choose a different plan to upgrade.', code='same_plan'
-            )
+            raise DomainError("Choose a different plan to upgrade.", code="same_plan")
         member = _lock_member(tenant=tenant, member=membership.member)
         plan = _require_plan(tenant=tenant, plan=plan)
         today = timezone.localdate()
         old_invoice = get_membership_invoice(membership=membership)
-        credit = _unused_days_credit(
-            membership=membership, invoice=old_invoice, today=today
-        )
+        credit = _unused_days_credit(membership=membership, invoice=old_invoice, today=today)
 
         membership.status = Membership.Status.CANCELLED
         membership.cancelled_at = timezone.now()
-        membership.cancel_reason = f'Upgraded to {plan.name}'
-        membership.save(
-            update_fields=['status', 'cancelled_at', 'cancel_reason', 'updated_at']
-        )
+        membership.cancel_reason = f"Upgraded to {plan.name}"
+        membership.save(update_fields=["status", "cancelled_at", "cancel_reason", "updated_at"])
 
         new_expiry = today + timedelta(days=plan.duration_days - 1)
         new_membership = Membership.all_objects.create(
@@ -225,18 +215,18 @@ def upgrade_membership(*, membership, plan, user):
             action=AuditLog.Action.UPGRADE,
             entity_type=AuditLog.Entity.MEMBERSHIP,
             entity_id=new_membership.id,
-            summary=f'Upgraded {member.member_code} to {plan.name}',
+            summary=f"Upgraded {member.member_code} to {plan.name}",
             old_values={
-                'membership': membership.id,
-                'plan': membership.plan.name,
-                'expiry_date': str(membership.expiry_date),
+                "membership": membership.id,
+                "plan": membership.plan.name,
+                "expiry_date": str(membership.expiry_date),
             },
             new_values={
-                'membership': new_membership.id,
-                'plan': plan.name,
-                'expiry_date': str(new_expiry),
-                'credit_amount': str(credit),
-                'invoice': invoice.number,
+                "membership": new_membership.id,
+                "plan": plan.name,
+                "expiry_date": str(new_expiry),
+                "credit_amount": str(credit),
+                "invoice": invoice.number,
             },
         )
     return new_membership
@@ -245,30 +235,28 @@ def upgrade_membership(*, membership, plan, user):
 def cancel_membership(*, membership, reason, user):
     """Cancel a membership. No automatic refund; dues stay payable (FR-15, rules)."""
     tenant = require_tenant(user)
-    reason = (reason or '').strip()
+    reason = (reason or "").strip()
     if not reason:
-        raise DomainError('A cancellation reason is required.', code='reason_required')
+        raise DomainError("A cancellation reason is required.", code="reason_required")
     with transaction.atomic():
         membership = _lock_membership(tenant=tenant, membership=membership)
         if membership.status == Membership.Status.CANCELLED:
             raise DomainError(
-                'This membership is already cancelled.',
-                code='membership_cancelled',
+                "This membership is already cancelled.",
+                code="membership_cancelled",
             )
         membership.status = Membership.Status.CANCELLED
         membership.cancelled_at = timezone.now()
         membership.cancel_reason = reason
-        membership.save(
-            update_fields=['status', 'cancelled_at', 'cancel_reason', 'updated_at']
-        )
+        membership.save(update_fields=["status", "cancelled_at", "cancel_reason", "updated_at"])
         record_audit(
             actor=user,
             action=AuditLog.Action.CANCEL,
             entity_type=AuditLog.Entity.MEMBERSHIP,
             entity_id=membership.id,
-            summary=f'Cancelled membership of {membership.member.member_code}',
-            old_values={'status': Membership.Status.ACTIVE},
-            new_values={'status': Membership.Status.CANCELLED, 'reason': reason},
+            summary=f"Cancelled membership of {membership.member.member_code}",
+            old_values={"status": Membership.Status.ACTIVE},
+            new_values={"status": Membership.Status.CANCELLED, "reason": reason},
         )
     return membership
 

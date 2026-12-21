@@ -5,25 +5,38 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0002_alter_user_managers_user_role_alter_user_email_and_more'),
-        ('core', '0001_initial'),
+        ("accounts", "0002_alter_user_managers_user_role_alter_user_email_and_more"),
+        ("core", "0001_initial"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='loginactivity',
-            name='tenant',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='login_activity', to='core.tenant'),
+            model_name="loginactivity",
+            name="tenant",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="login_activity",
+                to="core.tenant",
+            ),
         ),
         migrations.AddField(
-            model_name='user',
-            name='tenant',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='users', to='core.tenant'),
+            model_name="user",
+            name="tenant",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="users",
+                to="core.tenant",
+            ),
         ),
         migrations.AddIndex(
-            model_name='loginactivity',
-            index=models.Index(fields=['tenant', '-created_at'], name='accounts_lo_tenant__b32655_idx'),
+            model_name="loginactivity",
+            index=models.Index(
+                fields=["tenant", "-created_at"], name="accounts_lo_tenant__b32655_idx"
+            ),
         ),
     ]

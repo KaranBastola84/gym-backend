@@ -12,8 +12,8 @@ def register_member(*, data, user):
     tenant = require_tenant(user)
     with transaction.atomic():
         member = Member.objects.create(tenant=tenant, created_by=user, **data)
-        member.member_code = f'M-{member.pk:06d}'
-        member.save(update_fields=['member_code', 'updated_at'])
+        member.member_code = f"M-{member.pk:06d}"
+        member.save(update_fields=["member_code", "updated_at"])
     return member
 
 
@@ -26,9 +26,9 @@ def duplicate_phone_warning(*, tenant, phone, exclude_member_id=None):
     if not matches:
         return None
     return {
-        'code': 'duplicate_phone',
-        'message': f'Phone {phone} is already used by {len(matches)} member(s).',
-        'matches': matches,
+        "code": "duplicate_phone",
+        "message": f"Phone {phone} is already used by {len(matches)} member(s).",
+        "matches": matches,
     }
 
 
@@ -43,5 +43,5 @@ def archive_member(*, member):
     """Archive without deleting, so history stays intact (FR-10)."""
     if member.archived_at is None:
         member.archived_at = timezone.now()
-        member.save(update_fields=['archived_at', 'updated_at'])
+        member.save(update_fields=["archived_at", "updated_at"])
     return member

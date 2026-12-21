@@ -5,9 +5,9 @@ from .models import AuditLog
 
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):
-    list_display = ['created_at', 'actor', 'action', 'entity_type', 'entity_id', 'summary']
-    list_filter = ['tenant', 'action', 'entity_type']
-    search_fields = ['actor__username', 'entity_id', 'summary']
+    list_display = ["created_at", "actor", "action", "entity_type", "entity_id", "summary"]
+    list_filter = ["tenant", "action", "entity_type"]
+    search_fields = ["actor__username", "entity_id", "summary"]
     readonly_fields = [field.name for field in AuditLog._meta.fields]
 
     def has_add_permission(self, request):

@@ -5,16 +5,17 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('core', '0001_initial'),
-        ('payments', '0001_initial'),
+        ("core", "0001_initial"),
+        ("payments", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddIndex(
-            model_name='refund',
-            index=models.Index(fields=['tenant', 'created_at'], name='payments_re_tenant__d29076_idx'),
+            model_name="refund",
+            index=models.Index(
+                fields=["tenant", "created_at"], name="payments_re_tenant__d29076_idx"
+            ),
         ),
     ]

@@ -16,7 +16,7 @@ class Plan(TenantScopedModel):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name='plans_created',
+        related_name="plans_created",
         editable=False,
     )
 
@@ -24,20 +24,20 @@ class Plan(TenantScopedModel):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(duration_days__gte=1),
-                name='plan_duration_at_least_one_day',
+                name="plan_duration_at_least_one_day",
             ),
             models.CheckConstraint(
                 condition=models.Q(price__gte=0),
-                name='plan_price_not_negative',
+                name="plan_price_not_negative",
             ),
             models.CheckConstraint(
                 condition=models.Q(admission_fee__gte=0),
-                name='plan_admission_fee_not_negative',
+                name="plan_admission_fee_not_negative",
             ),
         ]
         indexes = [
-            models.Index(fields=['tenant', 'is_active']),
-            models.Index(fields=['tenant', 'name']),
+            models.Index(fields=["tenant", "is_active"]),
+            models.Index(fields=["tenant", "name"]),
         ]
 
     def __str__(self):

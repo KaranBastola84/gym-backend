@@ -9,14 +9,14 @@ from . import services
 from .serializers import GymSettingsSerializer
 
 
-@extend_schema(tags=['Settings'])
+@extend_schema(tags=["Settings"])
 class GymSettingsView(APIView):
     """Read and update the gym's settings. Admins only (FR-42)."""
 
     permission_classes = [IsAuthenticated, IsAdminRole]
 
     @extend_schema(
-        summary='Get gym settings',
+        summary="Get gym settings",
         responses=GymSettingsSerializer,
     )
     def get(self, request):
@@ -24,7 +24,7 @@ class GymSettingsView(APIView):
         return Response(GymSettingsSerializer(settings).data)
 
     @extend_schema(
-        summary='Update gym settings',
+        summary="Update gym settings",
         request=GymSettingsSerializer,
         responses=GymSettingsSerializer,
     )

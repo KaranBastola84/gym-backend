@@ -7,9 +7,7 @@ class DashboardSerializer(serializers.Serializer):
     expiring_memberships = serializers.IntegerField()
     total_dues = serializers.DecimalField(max_digits=12, decimal_places=2)
     today_collection = serializers.DecimalField(max_digits=12, decimal_places=2)
-    today_revenue = serializers.DecimalField(
-        max_digits=12, decimal_places=2, allow_null=True
-    )
+    today_revenue = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
 
 
 class MethodTotalSerializer(serializers.Serializer):

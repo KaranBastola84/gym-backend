@@ -31,7 +31,7 @@ def clear_tenant_context():
 
 
 def test_default_timezone_is_kathmandu():
-    assert settings.TIME_ZONE == 'Asia/Kathmandu'
+    assert settings.TIME_ZONE == "Asia/Kathmandu"
     assert settings.USE_TZ is True
 
 
@@ -74,7 +74,7 @@ def test_membership_start_date_uses_gym_local_date():
     plan = f.PlanFactory(tenant=tenant, created_by=admin, duration_days=30)
     now = nepal_time(date(2026, 1, 11), 0, 30)
 
-    with mock.patch('django.utils.timezone.now', return_value=now):
+    with mock.patch("django.utils.timezone.now", return_value=now):
         membership = assign_membership(member=member, plan=plan, user=admin)
 
     assert membership.start_date == date(2026, 1, 11)
@@ -97,19 +97,19 @@ def test_cash_collection_uses_gym_local_date():
     invoice = membership.invoices.get()
 
     now = nepal_time(date(2026, 1, 11), 0, 30)
-    with mock.patch('django.utils.timezone.now', return_value=now):
+    with mock.patch("django.utils.timezone.now", return_value=now):
         payment = record_payment(
             invoice=invoice,
-            amount=Decimal('500.00'),
-            method='cash',
+            amount=Decimal("500.00"),
+            method="cash",
             user=admin,
         )
 
     assert payment.paid_at == date(2026, 1, 11)
     local_day = get_dashboard(tenant=tenant, user=admin, today=date(2026, 1, 11))
     previous_day = get_dashboard(tenant=tenant, user=admin, today=date(2026, 1, 10))
-    assert local_day['today_collection'] == Decimal('500.00')
-    assert previous_day['today_collection'] == Decimal('0.00')
+    assert local_day["today_collection"] == Decimal("500.00")
+    assert previous_day["today_collection"] == Decimal("0.00")
 
 
 @pytest.mark.django_db
@@ -128,15 +128,15 @@ def test_refund_and_audit_date_filters_use_gym_local_date():
     invoice = membership.invoices.get()
     payment = record_payment(
         invoice=invoice,
-        amount=Decimal('500.00'),
-        method='cash',
+        amount=Decimal("500.00"),
+        method="cash",
         user=admin,
     )
     refund = Refund.all_objects.create(
         tenant=tenant,
         payment=payment,
-        amount=Decimal('100.00'),
-        reason='Adjustment',
+        amount=Decimal("100.00"),
+        reason="Adjustment",
         refunded_by=admin,
     )
     entry = AuditLog.objects.create(
@@ -157,13 +157,15 @@ def test_refund_and_audit_date_filters_use_gym_local_date():
         tenant=tenant, date_from=date(2026, 1, 10), date_to=date(2026, 1, 10)
     )
 
-    assert local_report['refunds'] == Decimal('100.00')
-    assert previous_report['refunds'] == Decimal('0.00')
+    assert local_report["refunds"] == Decimal("100.00")
+    assert previous_report["refunds"] == Decimal("0.00")
     assert (
         list_audit_logs(
             tenant=tenant,
             date_from=date(2026, 1, 11),
             date_to=date(2026, 1, 11),
-        ).filter(pk=entry.pk).exists()
+        )
+        .filter(pk=entry.pk)
+        .exists()
         is True
     )

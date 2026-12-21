@@ -4,8 +4,8 @@ from rest_framework.routers import DefaultRouter
 from .views import PlanViewSet
 
 router = DefaultRouter()
-router.register('plans', PlanViewSet, basename='plan')
+router.register("plans", PlanViewSet, basename="plan")
 
 urlpatterns = [
-    path('', include(router.urls)),
+    path("", include(router.urls)),
 ]

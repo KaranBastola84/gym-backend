@@ -7,11 +7,11 @@ from .models import Plan
 
 def _plan_values(plan):
     return {
-        'name': plan.name,
-        'duration_days': plan.duration_days,
-        'price': str(plan.price),
-        'admission_fee': str(plan.admission_fee),
-        'is_active': plan.is_active,
+        "name": plan.name,
+        "duration_days": plan.duration_days,
+        "price": str(plan.price),
+        "admission_fee": str(plan.admission_fee),
+        "is_active": plan.is_active,
     }
 
 
@@ -23,7 +23,7 @@ def create_plan(*, data, user):
         action=AuditLog.Action.CREATE,
         entity_type=AuditLog.Entity.PLAN,
         entity_id=plan.id,
-        summary=f'Created plan {plan.name}',
+        summary=f"Created plan {plan.name}",
         new_values=_plan_values(plan),
     )
     return plan
@@ -39,7 +39,7 @@ def update_plan(*, plan, data, user):
         action=AuditLog.Action.UPDATE,
         entity_type=AuditLog.Entity.PLAN,
         entity_id=plan.id,
-        summary=f'Updated plan {plan.name}',
+        summary=f"Updated plan {plan.name}",
         old_values=old_values,
         new_values=_plan_values(plan),
     )
@@ -51,13 +51,13 @@ def deactivate_plan(*, plan, user):
     if plan.is_active:
         old_values = _plan_values(plan)
         plan.is_active = False
-        plan.save(update_fields=['is_active', 'updated_at'])
+        plan.save(update_fields=["is_active", "updated_at"])
         record_audit(
             actor=user,
             action=AuditLog.Action.DEACTIVATE,
             entity_type=AuditLog.Entity.PLAN,
             entity_id=plan.id,
-            summary=f'Deactivated plan {plan.name}',
+            summary=f"Deactivated plan {plan.name}",
             old_values=old_values,
             new_values=_plan_values(plan),
         )
