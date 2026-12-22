@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.permissions import IsAdminRole
+from core.tenancy import require_tenant
 
 from . import selectors
 from .serializers import DashboardSerializer, ReportSummarySerializer
@@ -35,7 +36,7 @@ class DashboardView(APIView):
     @extend_schema(summary="Get dashboard counters", responses=DashboardSerializer)
     def get(self, request):
         data = selectors.get_dashboard(
-            tenant=request.user.tenant,
+            tenant=require_tenant(request.user),
             user=request.user,
             today=timezone.localdate(),
         )
@@ -63,6 +64,6 @@ class ReportSummaryView(APIView):
         if date_from > date_to:
             raise ValidationError({"date_to": "End date must be on or after the start date."})
         data = selectors.get_report_summary(
-            tenant=request.user.tenant, date_from=date_from, date_to=date_to
+            tenant=require_tenant(request.user), date_from=date_from, date_to=date_to
         )
         return Response(ReportSummarySerializer(data).data)

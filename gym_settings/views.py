@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.permissions import IsAdminRole
+from core.tenancy import require_tenant
 
 from . import services
 from .serializers import GymSettingsSerializer
@@ -20,7 +21,7 @@ class GymSettingsView(APIView):
         responses=GymSettingsSerializer,
     )
     def get(self, request):
-        settings = services.get_settings(tenant=request.user.tenant)
+        settings = services.get_settings(tenant=require_tenant(request.user))
         return Response(GymSettingsSerializer(settings).data)
 
     @extend_schema(
@@ -29,11 +30,12 @@ class GymSettingsView(APIView):
         responses=GymSettingsSerializer,
     )
     def patch(self, request):
-        settings = services.get_settings(tenant=request.user.tenant)
+        tenant = require_tenant(request.user)
+        settings = services.get_settings(tenant=tenant)
         serializer = GymSettingsSerializer(settings, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         settings = services.update_settings(
-            tenant=request.user.tenant,
+            tenant=tenant,
             data=serializer.validated_data,
             user=request.user,
         )
