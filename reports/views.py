@@ -1,3 +1,7 @@
+import csv
+from decimal import Decimal, InvalidOperation
+
+from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -7,10 +11,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.permissions import IsAdminRole
+from core.query_params import parse_date_param
 from core.tenancy import require_tenant
 
 from . import selectors
-from .serializers import DashboardSerializer, ReportSummarySerializer
+from .serializers import (
+    DailyClosingSerializer,
+    DashboardSerializer,
+    ReportSummarySerializer,
+    StaffActivitySerializer,
+)
 
 REPORT_Parameters = [
     OpenApiParameter("date_from", str, description="Inclusive start date (YYYY-MM-DD)."),
@@ -67,3 +77,120 @@ class ReportSummaryView(APIView):
             tenant=require_tenant(request.user), date_from=date_from, date_to=date_to
         )
         return Response(ReportSummarySerializer(data).data)
+
+
+def _report_range(params):
+    today = timezone.localdate()
+    date_from = parse_date_param(params.get("date_from"), "date_from") or today
+    date_to = parse_date_param(params.get("date_to"), "date_to") or date_from
+    if date_from > date_to:
+        raise ValidationError({"date_to": ["End date must be on or after the start date."]})
+    return date_from, date_to
+
+
+@extend_schema(tags=["Reports"])
+class ReportExportView(APIView):
+    """Download the report summary as CSV (FR-41). Admins only."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(
+        summary="Export report summary as CSV",
+        parameters=REPORT_Parameters,
+        responses={200: {"type": "string", "format": "binary"}},
+    )
+    def get(self, request):
+        date_from, date_to = _report_range(request.query_params)
+        data = selectors.get_report_summary(
+            tenant=require_tenant(request.user), date_from=date_from, date_to=date_to
+        )
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="report-{date_from}-to-{date_to}.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow(["Report summary", f"{date_from} to {date_to}"])
+        writer.writerow([])
+        writer.writerow(["Metric", "Value"])
+        for label, key in (
+            ("Revenue", "revenue"),
+            ("Refunds", "refunds"),
+            ("Net revenue", "net_revenue"),
+            ("Outstanding dues", "outstanding_dues"),
+            ("Expenses", "expenses"),
+            ("New members", "new_members"),
+            ("Renewals", "renewals"),
+            ("Check-ins", "attendance"),
+        ):
+            writer.writerow([label, data[key]])
+        writer.writerow([])
+        writer.writerow(["Payments by method", "Total"])
+        for row in data["payments_by_method"]:
+            writer.writerow([row["method"], row["total"]])
+        writer.writerow([])
+        writer.writerow(["Expenses by category", "Total"])
+        for row in data["expenses_by_category"]:
+            writer.writerow([row["category"], row["total"]])
+        return response
+
+
+@extend_schema(tags=["Reports"])
+class StaffActivityView(APIView):
+    """Per-staff collections, voids, refunds and check-in overrides (FR-49). Admins only."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(
+        summary="Get staff activity",
+        parameters=REPORT_Parameters,
+        responses=StaffActivitySerializer,
+    )
+    def get(self, request):
+        date_from, date_to = _report_range(request.query_params)
+        data = selectors.get_staff_activity(
+            tenant=require_tenant(request.user), date_from=date_from, date_to=date_to
+        )
+        return Response(StaffActivitySerializer(data).data)
+
+
+@extend_schema(tags=["Reports"])
+class DailyClosingView(APIView):
+    """Daily cash closing per staff member with optional counted cash check (FR-24, FR-71)."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(
+        summary="Get daily cash closing",
+        parameters=[
+            OpenApiParameter(
+                "date", str, description="Closing date (YYYY-MM-DD). Defaults to today."
+            ),
+            OpenApiParameter(
+                "counted_cash",
+                str,
+                description="Cash counted in the drawer, to compare with recorded cash.",
+            ),
+        ],
+        responses=DailyClosingSerializer,
+    )
+    def get(self, request):
+        today = timezone.localdate()
+        date = parse_date_param(request.query_params.get("date"), "date") or today
+        raw_counted = request.query_params.get("counted_cash")
+        counted = None
+        if raw_counted not in (None, ""):
+            try:
+                counted = Decimal(str(raw_counted)).quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError):
+                counted = None
+                raise ValidationError(
+                    {"counted_cash": ["Enter a valid amount."]}
+                ) from None
+            if counted < 0:
+                raise ValidationError(
+                    {"counted_cash": ["Counted cash cannot be negative."]}
+                )
+        data = selectors.get_daily_closing(
+            tenant=require_tenant(request.user), date=date, counted_cash=counted
+        )
+        return Response(DailyClosingSerializer(data).data)

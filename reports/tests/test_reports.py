@@ -243,3 +243,75 @@ class ReportApiTests(TestCase):
         response = self.staff_client.get("/api/reports/summary/")
 
         self.assertEqual(response.status_code, 403)
+
+
+class ReportExtrasTests(ReportApiTests):
+    def test_csv_export_contains_summary_and_blocks_staff(self):
+        self.pay(self.invoice_one, "500.00")
+        response = self.client.get(
+            "/api/reports/summary/export/",
+            {"date_from": self.today.isoformat(), "date_to": self.today.isoformat()},
+        )
+        denied = self.staff_client.get("/api/reports/summary/export/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("attachment;", response["Content-Disposition"])
+        body = response.content.decode()
+        self.assertIn("Revenue", body)
+        self.assertIn("500.00", body)
+        self.assertIn("cash", body)
+        self.assertEqual(denied.status_code, 403)
+
+    def test_staff_activity_shows_collections_voids_and_overrides(self):
+        self.pay(self.invoice_one, "500.00")
+        self.pay(self.invoice_two, "300.00", method="card")
+        void_payment = self.pay(self.invoice_one, "100.00")
+        self.client.post(
+            f"/api/payments/{void_payment['id']}/void/", {"reason": "Mistake"}, format="json"
+        )
+        Attendance.all_objects.create(
+            tenant=self.tenant,
+            member=self.member_one,
+            date=self.today,
+            recorded_by=self.staff,
+            override_reason="Expired plan",
+        )
+
+        response = self.client.get(
+            "/api/reports/staff-activity/",
+            {"date_from": self.today.isoformat(), "date_to": self.today.isoformat()},
+        )
+        denied = self.staff_client.get("/api/reports/staff-activity/")
+
+        self.assertEqual(response.status_code, 200)
+        row = next(r for r in response.data["staff"] if r["username"] == "staff-a")
+        self.assertEqual(Decimal(row["collections"]), Decimal("800.00"))
+        self.assertEqual(row["payments_count"], 2)
+        self.assertEqual(row["voids_count"], 1)
+        self.assertEqual(row["check_ins"], 1)
+        self.assertEqual(row["check_in_overrides"], 1)
+        self.assertEqual(denied.status_code, 403)
+
+    def test_daily_closing_per_staff_and_cash_difference(self):
+        self.pay(self.invoice_one, "500.00", method="cash")
+        self.pay(self.invoice_two, "300.00", method="card")
+
+        response = self.client.get(
+            "/api/reports/daily-closing/",
+            {"date": self.today.isoformat(), "counted_cash": "480.00"},
+        )
+        no_count = self.client.get(
+            "/api/reports/daily-closing/", {"date": self.today.isoformat()}
+        )
+        bad = self.client.get("/api/reports/daily-closing/", {"counted_cash": "-5"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Decimal(response.data["recorded_cash"]), Decimal("500.00"))
+        self.assertEqual(Decimal(response.data["counted_cash"]), Decimal("480.00"))
+        self.assertEqual(Decimal(response.data["difference"]), Decimal("-20.00"))
+        self.assertEqual(len(response.data["staff"]), 1)
+        self.assertEqual(response.data["staff"][0]["username"], "staff-a")
+        self.assertEqual(Decimal(response.data["staff"][0]["total"]), Decimal("800.00"))
+        self.assertIsNone(no_count.data["difference"])
+        self.assertEqual(bad.status_code, 400)

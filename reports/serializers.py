@@ -33,3 +33,42 @@ class ReportSummarySerializer(serializers.Serializer):
     expenses = serializers.DecimalField(max_digits=12, decimal_places=2)
     payments_by_method = MethodTotalSerializer(many=True)
     expenses_by_category = CategoryTotalSerializer(many=True)
+
+
+class StaffActivityRowSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    username = serializers.CharField()
+    name = serializers.CharField()
+    collections = serializers.DecimalField(max_digits=12, decimal_places=2)
+    payments_count = serializers.IntegerField()
+    voids_count = serializers.IntegerField()
+    refunds = serializers.DecimalField(max_digits=12, decimal_places=2)
+    refunds_count = serializers.IntegerField()
+    check_ins = serializers.IntegerField()
+    check_in_overrides = serializers.IntegerField()
+
+
+class StaffActivitySerializer(serializers.Serializer):
+    date_from = serializers.DateField()
+    date_to = serializers.DateField()
+    staff = StaffActivityRowSerializer(many=True)
+
+
+class DailyClosingStaffSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    username = serializers.CharField()
+    total = serializers.DecimalField(max_digits=12, decimal_places=2)
+    by_method = MethodTotalSerializer(many=True)
+
+
+class DailyClosingSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    staff = DailyClosingStaffSerializer(many=True)
+    by_method = MethodTotalSerializer(many=True)
+    recorded_cash = serializers.DecimalField(max_digits=12, decimal_places=2)
+    counted_cash = serializers.DecimalField(
+        max_digits=12, decimal_places=2, allow_null=True, required=False
+    )
+    difference = serializers.DecimalField(
+        max_digits=12, decimal_places=2, allow_null=True, required=False
+    )
