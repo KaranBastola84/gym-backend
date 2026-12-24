@@ -286,9 +286,11 @@ class ReportExtrasTests(ReportApiTests):
 
         self.assertEqual(response.status_code, 200)
         row = next(r for r in response.data["staff"] if r["username"] == "staff-a")
+        admin_row = next(r for r in response.data["staff"] if r["username"] == "admin-a")
         self.assertEqual(Decimal(row["collections"]), Decimal("800.00"))
         self.assertEqual(row["payments_count"], 2)
-        self.assertEqual(row["voids_count"], 1)
+        self.assertEqual(row["voids_count"], 0)
+        self.assertEqual(admin_row["voids_count"], 1)
         self.assertEqual(row["check_ins"], 1)
         self.assertEqual(row["check_in_overrides"], 1)
         self.assertEqual(denied.status_code, 403)
