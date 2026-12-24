@@ -3,6 +3,7 @@ from rest_framework import mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from core.permissions import IsAdminRole
+from core.query_params import date_range_params
 
 from . import selectors
 from .models import AuditLog
@@ -43,11 +44,12 @@ class AuditLogViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
 
     def get_queryset(self):
         params = self.request.query_params
+        date_from, date_to = date_range_params(params)
         return selectors.list_audit_logs(
             tenant=getattr(self.request.user, "tenant", None),
             actor_username=params.get("actor"),
             action=params.get("action"),
             entity_type=params.get("entity_type"),
-            date_from=params.get("date_from"),
-            date_to=params.get("date_to"),
+            date_from=date_from,
+            date_to=date_to,
         )

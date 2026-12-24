@@ -15,7 +15,7 @@ os.environ.setdefault("DB_HOST", "localhost")
 os.environ.setdefault("DB_PORT", "5432")
 os.environ["DJANGO_DEBUG"] = "1"
 
-from .settings import *
+from .settings import *  # noqa: E402
 
 DATABASES["default"]["TEST"] = {
     "NAME": os.environ.get("TEST_DB_NAME", "test_gymcms"),

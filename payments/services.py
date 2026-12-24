@@ -80,6 +80,10 @@ def void_payment(*, payment, reason, user):
     locked_payment = Payment.objects.select_for_update().get(pk=payment.pk)
     if locked_payment.is_voided:
         raise DomainError("This payment is already voided.", code="payment_voided")
+    if Refund.all_objects.filter(tenant=locked_payment.tenant, payment=locked_payment).exists():
+        raise DomainError(
+            "A payment with a refund cannot be voided.", code="payment_has_refunds"
+        )
     invoice = Invoice.objects.select_for_update().get(pk=locked_payment.invoice_id)
     locked_payment.voided_at = timezone.now()
     locked_payment.voided_by = user

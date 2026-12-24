@@ -420,6 +420,59 @@ class PaymentApiTests(PaymentTestMixin, TestCase):
         self.assertEqual(Decimal(by_date.data["results"][0]["amount"]), Decimal("200.00"))
         self.assertEqual(by_member.data["count"], 2)
 
+    def test_staff_sees_only_own_payments_in_list_and_retrieve(self):
+        own = self.pay("100.00").data
+        second_staff = self.make_user("staff-b", self.tenant)
+        other_client = self.client_for(second_staff)
+        other = self.pay("200.00", client=other_client).data
+
+        staff_list = self.staff_client.get("/api/payments/")
+        admin_list = self.client.get("/api/payments/")
+        hidden_detail = self.staff_client.get(f"/api/payments/{other['id']}/")
+        own_detail = self.staff_client.get(f"/api/payments/{own['id']}/")
+
+        self.assertEqual(staff_list.data["count"], 1)
+        self.assertEqual(staff_list.data["results"][0]["id"], own["id"])
+        self.assertEqual(admin_list.data["count"], 2)
+        self.assertEqual(hidden_detail.status_code, 404)
+        self.assertEqual(own_detail.status_code, 200)
+
+    def test_void_after_refund_is_rejected(self):
+        payment = self.pay("500.00").data
+        self.client.post(
+            f"/api/payments/{payment['id']}/refund/",
+            {"amount": "100.00", "reason": "Goodwill"},
+            format="json",
+        )
+
+        response = self.client.post(
+            f"/api/payments/{payment['id']}/void/",
+            {"reason": "Mistake"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "payment_has_refunds")
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.amount_paid, Decimal("500.00"))
+
+    def test_invalid_filter_values_return_validation_error(self):
+        bad_date = self.client.get("/api/payments/", {"date_from": "not-a-date"})
+        bad_range = self.client.get(
+            "/api/payments/", {"date_from": "2026-12-10", "date_to": "2026-12-01"}
+        )
+        bad_member = self.client.get("/api/payments/", {"member": "abc"})
+        bad_attendance = self.client.get("/api/attendance/", {"date": "2026-13-40"})
+        bad_expenses = self.client.get("/api/expenses/", {"date_to": "oops"})
+
+        self.assertEqual(bad_date.status_code, 400)
+        self.assertIn("date_from", bad_date.data["errors"])
+        self.assertEqual(bad_range.status_code, 400)
+        self.assertEqual(bad_member.status_code, 400)
+        self.assertIn("member", bad_member.data["errors"])
+        self.assertEqual(bad_attendance.status_code, 400)
+        self.assertEqual(bad_expenses.status_code, 400)
+
     def test_payment_methods_are_not_editable_or_deletable(self):
         payment = self.pay("100.00").data
 

@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from core.pagination import DefaultPagination
 from core.permissions import IsAdminRole
+from core.query_params import date_range_params
 from core.throttling import LoginRateThrottle
 
 from . import selectors, services
@@ -218,12 +219,13 @@ class LoginHistoryView(APIView):
     )
     def get(self, request):
         params = request.query_params
+        date_from, date_to = date_range_params(params)
         events = selectors.list_login_activity(
             tenant=request.user.tenant,
             username=params.get("username"),
             action=params.get("action"),
-            date_from=params.get("date_from"),
-            date_to=params.get("date_to"),
+            date_from=date_from,
+            date_to=date_to,
         )
         paginator = DefaultPagination()
         page = paginator.paginate_queryset(events, request, view=self)

@@ -6,6 +6,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from core.query_params import parse_int_param
 from gym_settings.services import get_settings
 
 from . import selectors, services
@@ -106,7 +107,7 @@ class MembershipViewSet(
         return selectors.list_memberships(
             tenant=tenant,
             status=params.get("status", "all"),
-            member_id=params.get("member"),
+            member_id=parse_int_param(params.get("member"), "member"),
             search=params.get("search"),
             today=context["today"],
             expiring_days=context["expiring_days"],

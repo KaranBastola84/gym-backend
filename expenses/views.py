@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from core.permissions import IsAdminRole
+from core.query_params import date_range_params
 
 from . import selectors, services
 from .serializers import (
@@ -40,10 +41,11 @@ class ExpenseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         tenant = getattr(self.request.user, "tenant", None)
         if self.action == "retrieve":
             return selectors.list_expenses(tenant=tenant)
+        date_from, date_to = date_range_params(params)
         return selectors.list_expenses(
             tenant=tenant,
-            date_from=params.get("date_from"),
-            date_to=params.get("date_to"),
+            date_from=date_from,
+            date_to=date_to,
             category=params.get("category"),
             search=params.get("search"),
         )

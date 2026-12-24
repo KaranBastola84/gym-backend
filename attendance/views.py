@@ -4,6 +4,8 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from core.query_params import date_range_params, parse_date_param, parse_int_param
+
 from . import selectors, services
 from .models import Attendance
 from .serializers import AttendanceSerializer, CheckInResponseSerializer, CheckInSerializer
@@ -53,12 +55,13 @@ class AttendanceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
         if self.action == "retrieve":
             return selectors.list_attendance(tenant=tenant)
         params = self.request.query_params
+        date_from, date_to = date_range_params(params)
         return selectors.list_attendance(
             tenant=tenant,
-            member_id=params.get("member"),
-            date=params.get("date"),
-            date_from=params.get("date_from"),
-            date_to=params.get("date_to"),
+            member_id=parse_int_param(params.get("member"), "member"),
+            date=parse_date_param(params.get("date"), "date"),
+            date_from=date_from,
+            date_to=date_to,
             method=params.get("method"),
             search=params.get("search"),
         )

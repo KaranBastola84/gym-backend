@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from core.permissions import IsAdminRole
+from core.query_params import date_range_params, parse_int_param
 
 from . import selectors, services
 from .models import Payment
@@ -62,11 +63,12 @@ class InvoiceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     def get_queryset(self):
         params = self.request.query_params
+        member_id = parse_int_param(params.get("member"), "member")
         if self.action == "retrieve":
             return selectors.list_invoices(tenant=getattr(self.request.user, "tenant", None))
         return selectors.list_invoices(
             tenant=getattr(self.request.user, "tenant", None),
-            member_id=params.get("member"),
+            member_id=member_id,
             status=params.get("status", "all"),
             search=params.get("search"),
         )
@@ -111,17 +113,27 @@ class PaymentViewSet(
             return [IsAuthenticated(), IsAdminRole()]
         return [IsAuthenticated()]
 
+    def _owner_filter(self):
+        """Staff see only the payments they received; admins see all of the gym."""
+        user = self.request.user
+        return None if getattr(user, "is_admin", False) else user.id
+
     def get_queryset(self):
         params = self.request.query_params
+        owner = self._owner_filter()
         if self.action == "retrieve":
-            return selectors.list_payments(tenant=getattr(self.request.user, "tenant", None))
+            return selectors.list_payments(
+                tenant=getattr(self.request.user, "tenant", None), received_by=owner
+            )
+        date_from, date_to = date_range_params(params)
         return selectors.list_payments(
             tenant=getattr(self.request.user, "tenant", None),
-            invoice_id=params.get("invoice"),
-            member_id=params.get("member"),
+            invoice_id=parse_int_param(params.get("invoice"), "invoice"),
+            member_id=parse_int_param(params.get("member"), "member"),
             method=params.get("method"),
-            date_from=params.get("date_from"),
-            date_to=params.get("date_to"),
+            date_from=date_from,
+            date_to=date_to,
+            received_by=owner,
         )
 
     def get_serializer_class(self):

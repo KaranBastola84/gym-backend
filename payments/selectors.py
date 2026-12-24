@@ -39,10 +39,13 @@ def list_payments(
     method=None,
     date_from=None,
     date_to=None,
+    received_by=None,
 ):
     queryset = Payment.objects.filter(tenant=tenant).select_related(
         "invoice", "invoice__member", "received_by"
     )
+    if received_by is not None:
+        queryset = queryset.filter(received_by=received_by)
     if invoice_id:
         queryset = queryset.filter(invoice_id=invoice_id)
     if member_id:
