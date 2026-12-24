@@ -67,6 +67,8 @@ class MembershipDetailSerializer(MembershipStatusMixin, serializers.ModelSeriali
             "status",
             "in_grace",
             "grace_days_left",
+            "frozen_from",
+            "frozen_until",
             "cancelled_at",
             "cancel_reason",
             "invoice",
@@ -133,6 +135,10 @@ class MembershipPlanActionSerializer(serializers.Serializer):
         if request is not None and value.tenant_id != request.user.tenant_id:
             raise serializers.ValidationError("Invalid pk - object does not exist.")
         return value
+
+
+class MembershipFreezeSerializer(serializers.Serializer):
+    until = serializers.DateField()
 
 
 class MembershipCancelSerializer(serializers.Serializer):

@@ -105,6 +105,8 @@ def _membership_data(membership, info):
         "status": info["status"],
         "in_grace": info["in_grace"],
         "grace_days_left": info["grace_days_left"],
+        "frozen_from": membership.frozen_from,
+        "frozen_until": membership.frozen_until,
         "cancel_reason": membership.cancel_reason,
     }
 

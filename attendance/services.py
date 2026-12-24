@@ -32,6 +32,13 @@ def check_in_warnings(*, tenant, member, today):
     elif info["status"] == "cancelled":
         warnings.append({"code": "membership_cancelled", "message": "Membership is cancelled."})
         needs_override = True
+    elif info["status"] == "frozen":
+        warnings.append(
+            {
+                "code": "membership_frozen",
+                "message": f"Membership is frozen until {membership.frozen_until}.",
+            }
+        )
     elif info["status"] == "expired":
         warnings.append(
             {

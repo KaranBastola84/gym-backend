@@ -22,6 +22,8 @@ class Membership(TenantScopedModel):
     start_date = models.DateField()
     expiry_date = models.DateField()
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    frozen_from = models.DateField(null=True, blank=True)
+    frozen_until = models.DateField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=255, blank=True)
     created_by = models.ForeignKey(

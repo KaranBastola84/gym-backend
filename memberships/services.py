@@ -232,6 +232,111 @@ def upgrade_membership(*, membership, plan, user):
     return new_membership
 
 
+def freeze_membership(*, membership, until, user):
+    """Freeze a membership and extend its expiry by the frozen days (FR-17)."""
+    tenant = require_tenant(user)
+    today = timezone.localdate()
+    with transaction.atomic():
+        membership = _lock_membership(tenant=tenant, membership=membership)
+        if membership.status == Membership.Status.CANCELLED:
+            raise DomainError(
+                "A cancelled membership cannot be frozen.", code="membership_cancelled"
+            )
+        if membership.frozen_from and membership.frozen_until and membership.frozen_until >= today:
+            raise DomainError("This membership is already frozen.", code="membership_frozen")
+        if membership.expiry_date < today:
+            raise DomainError(
+                "An expired membership cannot be frozen. Renew it first.",
+                code="membership_expired",
+            )
+        if until < today:
+            raise DomainError(
+                "The freeze end date cannot be before today.",
+                code="freeze_date_in_past",
+                errors={"until": ["The freeze end date cannot be before today."]},
+            )
+        freeze_days = (until - today).days + 1
+        new_expiry = membership.expiry_date + timedelta(days=freeze_days)
+        has_overlap = (
+            Membership.all_objects.filter(
+                tenant=tenant,
+                member=membership.member,
+                status=Membership.Status.ACTIVE,
+                start_date__lte=new_expiry,
+                expiry_date__gte=today,
+            )
+            .exclude(pk=membership.pk)
+            .exists()
+        )
+        if has_overlap:
+            raise DomainError(
+                "Freezing would overlap another membership of this member.",
+                code="membership_overlap",
+            )
+        old_values = {
+            "expiry_date": str(membership.expiry_date),
+            "frozen_until": None,
+        }
+        membership.expiry_date = new_expiry
+        membership.frozen_from = today
+        membership.frozen_until = until
+        membership.save(
+            update_fields=["expiry_date", "frozen_from", "frozen_until", "updated_at"]
+        )
+        record_audit(
+            actor=user,
+            action=AuditLog.Action.FREEZE,
+            entity_type=AuditLog.Entity.MEMBERSHIP,
+            entity_id=membership.id,
+            summary=f"Froze membership of {membership.member.member_code} until {until}",
+            old_values=old_values,
+            new_values={
+                "expiry_date": str(new_expiry),
+                "frozen_from": str(today),
+                "frozen_until": str(until),
+                "freeze_days": freeze_days,
+            },
+        )
+    return membership
+
+
+def unfreeze_membership(*, membership, user):
+    """End a freeze early and remove the unused frozen days from the expiry (FR-17)."""
+    tenant = require_tenant(user)
+    today = timezone.localdate()
+    with transaction.atomic():
+        membership = _lock_membership(tenant=tenant, membership=membership)
+        if (
+            membership.status == Membership.Status.CANCELLED
+            or membership.frozen_from is None
+            or membership.frozen_until is None
+            or membership.frozen_until < today
+        ):
+            raise DomainError("This membership is not frozen.", code="membership_not_frozen")
+        remaining_days = (membership.frozen_until - today).days + 1
+        new_expiry = membership.expiry_date - timedelta(days=remaining_days)
+        old_values = {
+            "expiry_date": str(membership.expiry_date),
+            "frozen_until": str(membership.frozen_until),
+        }
+        membership.expiry_date = new_expiry
+        membership.frozen_from = None
+        membership.frozen_until = None
+        membership.save(
+            update_fields=["expiry_date", "frozen_from", "frozen_until", "updated_at"]
+        )
+        record_audit(
+            actor=user,
+            action=AuditLog.Action.UNFREEZE,
+            entity_type=AuditLog.Entity.MEMBERSHIP,
+            entity_id=membership.id,
+            summary=f"Unfroze membership of {membership.member.member_code}",
+            old_values=old_values,
+            new_values={"expiry_date": str(new_expiry)},
+        )
+    return membership
+
+
 def cancel_membership(*, membership, reason, user):
     """Cancel a membership. No automatic refund; dues stay payable (FR-15, rules)."""
     tenant = require_tenant(user)

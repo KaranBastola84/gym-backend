@@ -523,3 +523,140 @@ class MembershipApiTests(MembershipTestMixin, TestCase):
         invoice = Invoice.all_objects.get(pk=invoice_id)
         self.assertEqual(invoice.balance, Decimal("1000.00"))
         self.assertEqual(Payment.all_objects.get(pk=payment["id"]).amount, Decimal("1000.00"))
+
+
+class MembershipFreezeTests(MembershipTestMixin, TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Gym A", slug="gym-a")
+        self.admin = self.make_user("admin-a", self.tenant, User.Role.ADMIN)
+        self.staff = self.make_user("staff-a", self.tenant)
+        self.staff_client = self.client_for(self.staff)
+        self.member = self.make_member()
+        self.plan = self.make_plan()
+
+    def test_freeze_extends_expiry_and_shows_frozen_status(self):
+        today = timezone.localdate()
+        membership = self.create_membership(start=today, expiry=today + timedelta(days=29))
+
+        response = self.staff_client.post(
+            f"/api/memberships/{membership.id}/freeze/",
+            {"until": (today + timedelta(days=6)).isoformat()},
+            format="json",
+        )
+        detail = self.staff_client.get(f"/api/memberships/{membership.id}/")
+        frozen_list = self.staff_client.get("/api/memberships/", {"status": "frozen"})
+        active_list = self.staff_client.get("/api/memberships/", {"status": "active"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["expiry_date"],
+            (today + timedelta(days=29 + 7)).isoformat(),
+        )
+        self.assertEqual(response.data["frozen_until"], (today + timedelta(days=6)).isoformat())
+        self.assertEqual(detail.data["status"], "frozen")
+        self.assertEqual(frozen_list.data["count"], 1)
+        self.assertEqual(active_list.data["count"], 0)
+        self.assertTrue(AuditLog.objects.filter(action=AuditLog.Action.FREEZE).exists())
+
+    def test_unfreeze_same_day_restores_expiry(self):
+        today = timezone.localdate()
+        membership = self.create_membership(start=today, expiry=today + timedelta(days=29))
+        self.staff_client.post(
+            f"/api/memberships/{membership.id}/freeze/",
+            {"until": (today + timedelta(days=4)).isoformat()},
+            format="json",
+        )
+
+        response = self.staff_client.post(
+            f"/api/memberships/{membership.id}/unfreeze/", format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["expiry_date"], (today + timedelta(days=29)).isoformat())
+        self.assertEqual(response.data["status"], "active")
+        self.assertIsNone(response.data["frozen_until"])
+        self.assertTrue(AuditLog.objects.filter(action=AuditLog.Action.UNFREEZE).exists())
+
+    def test_unfreeze_later_keeps_only_elapsed_frozen_days(self):
+        from freezegun import freeze_time
+
+        today = timezone.localdate()
+        membership = self.create_membership(start=today, expiry=today + timedelta(days=29))
+        self.staff_client.post(
+            f"/api/memberships/{membership.id}/freeze/",
+            {"until": (today + timedelta(days=6)).isoformat()},
+            format="json",
+        )
+
+        with freeze_time(today + timedelta(days=2)):
+            self.staff.token_last_used_at = timezone.now()
+            self.staff.save(update_fields=["token_last_used_at"])
+            response = self.staff_client.post(
+                f"/api/memberships/{membership.id}/unfreeze/", format="json"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["expiry_date"], (today + timedelta(days=31)).isoformat())
+
+    def test_freeze_validation_and_errors(self):
+        today = timezone.localdate()
+        expired = self.create_membership(
+            start=today - timedelta(days=40), expiry=today - timedelta(days=1)
+        )
+        cancelled_member = self.make_member(name="Cancelled", phone="9800000008")
+        cancelled = self.create_membership(
+            start=today,
+            expiry=today + timedelta(days=20),
+            status=Membership.Status.CANCELLED,
+            member=cancelled_member,
+        )
+        active_member = self.make_member(name="Active", phone="9800000009")
+        active = self.create_membership(
+            start=today,
+            expiry=today + timedelta(days=29),
+            member=active_member,
+        )
+
+        past = self.staff_client.post(
+            f"/api/memberships/{active.id}/freeze/",
+            {"until": (today - timedelta(days=1)).isoformat()},
+            format="json",
+        )
+        on_expired = self.staff_client.post(
+            f"/api/memberships/{expired.id}/freeze/",
+            {"until": (today + timedelta(days=2)).isoformat()},
+            format="json",
+        )
+        on_cancelled = self.staff_client.post(
+            f"/api/memberships/{cancelled.id}/freeze/",
+            {"until": (today + timedelta(days=2)).isoformat()},
+            format="json",
+        )
+        not_frozen = self.staff_client.post(
+            f"/api/memberships/{active.id}/unfreeze/", format="json"
+        )
+
+        self.assertEqual(past.status_code, 400)
+        self.assertEqual(past.data["code"], "freeze_date_in_past")
+        self.assertEqual(on_expired.status_code, 400)
+        self.assertEqual(on_expired.data["code"], "membership_expired")
+        self.assertEqual(on_cancelled.status_code, 400)
+        self.assertEqual(on_cancelled.data["code"], "membership_cancelled")
+        self.assertEqual(not_frozen.status_code, 400)
+        self.assertEqual(not_frozen.data["code"], "membership_not_frozen")
+
+    def test_check_in_warns_when_membership_is_frozen(self):
+        today = timezone.localdate()
+        membership = self.create_membership(start=today, expiry=today + timedelta(days=29))
+        self.staff_client.post(
+            f"/api/memberships/{membership.id}/freeze/",
+            {"until": (today + timedelta(days=3)).isoformat()},
+            format="json",
+        )
+
+        response = self.staff_client.post(
+            "/api/attendance/check-in/", {"member": self.member.id}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertIn("membership_frozen", [w["code"] for w in response.data["warnings"]])

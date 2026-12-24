@@ -5,13 +5,38 @@ from django.utils import timezone
 
 from .models import Membership
 
-STATUS_CHOICES = ("all", "active", "expiring", "expired", "in_grace", "cancelled")
+STATUS_CHOICES = (
+    "all",
+    "active",
+    "expiring",
+    "expired",
+    "in_grace",
+    "frozen",
+    "cancelled",
+)
+
+
+def is_frozen(membership, *, today):
+    """True while the membership is inside its freeze period."""
+    return bool(
+        membership.status == Membership.Status.ACTIVE
+        and membership.frozen_from
+        and membership.frozen_until
+        and membership.frozen_from <= today <= membership.frozen_until
+    )
+
+
+def _not_frozen_q(today):
+    """Database filter that keeps memberships outside their freeze period."""
+    return ~Q(frozen_from__lte=today, frozen_until__gte=today)
 
 
 def effective_status(membership, *, today, expiring_days, grace_days):
-    """The status a member sees: active, expiring, expired (with grace info) or cancelled."""
+    """Status shown to staff: active, expiring, expired, frozen or cancelled."""
     if membership.status == Membership.Status.CANCELLED:
         return {"status": "cancelled", "in_grace": False, "grace_days_left": 0}
+    if is_frozen(membership, today=today):
+        return {"status": "frozen", "in_grace": False, "grace_days_left": 0}
     if membership.expiry_date < today:
         days_over = (today - membership.expiry_date).days
         in_grace = days_over <= grace_days
@@ -49,26 +74,34 @@ def list_memberships(
 
     if status == "cancelled":
         queryset = queryset.filter(status=Membership.Status.CANCELLED)
+    elif status == "frozen":
+        queryset = queryset.filter(
+            status=Membership.Status.ACTIVE,
+            frozen_from__lte=today,
+            frozen_until__gte=today,
+        )
     elif status == "expired":
-        queryset = queryset.filter(status=Membership.Status.ACTIVE, expiry_date__lt=today)
+        queryset = queryset.filter(
+            status=Membership.Status.ACTIVE, expiry_date__lt=today
+        ).filter(_not_frozen_q(today))
     elif status == "in_grace":
         grace_start = today - timedelta(days=grace_days)
         queryset = queryset.filter(
             status=Membership.Status.ACTIVE,
             expiry_date__lt=today,
             expiry_date__gte=grace_start,
-        )
+        ).filter(_not_frozen_q(today))
     elif status == "expiring":
         queryset = queryset.filter(
             status=Membership.Status.ACTIVE,
             expiry_date__gte=today,
             expiry_date__lte=today + timedelta(days=expiring_days),
-        )
+        ).filter(_not_frozen_q(today))
     elif status == "active":
         queryset = queryset.filter(
             status=Membership.Status.ACTIVE,
             expiry_date__gt=today + timedelta(days=expiring_days),
-        )
+        ).filter(_not_frozen_q(today))
     return queryset.order_by("-start_date", "-id")
 
 

@@ -14,6 +14,7 @@ from .serializers import (
     MembershipCancelSerializer,
     MembershipCreateSerializer,
     MembershipDetailSerializer,
+    MembershipFreezeSerializer,
     MembershipListSerializer,
     MembershipPlanActionSerializer,
 )
@@ -59,6 +60,14 @@ EXPIRING_Parameters = [
     upgrade=extend_schema(
         summary="Upgrade a membership",
         description="Switches plan today and credits the value of unused days (FR-15).",
+    ),
+    freeze=extend_schema(
+        summary="Freeze a membership",
+        description="Freezes until a date and extends the expiry by the frozen days (FR-17).",
+    ),
+    unfreeze=extend_schema(
+        summary="Unfreeze a membership",
+        description="Ends the freeze early and removes the unused frozen days from the expiry.",
     ),
     cancel=extend_schema(
         summary="Cancel a membership",
@@ -121,6 +130,8 @@ class MembershipViewSet(
             return MembershipCreateSerializer
         if self.action in ("renew", "upgrade"):
             return MembershipPlanActionSerializer
+        if self.action == "freeze":
+            return MembershipFreezeSerializer
         if self.action == "cancel":
             return MembershipCancelSerializer
         return MembershipDetailSerializer
@@ -186,6 +197,30 @@ class MembershipViewSet(
             membership=self.get_object(),
             reason=serializer.validated_data["reason"],
             user=request.user,
+        )
+        return Response(
+            MembershipDetailSerializer(membership, context=self.get_serializer_context()).data
+        )
+
+    @extend_schema(request=MembershipFreezeSerializer, responses=MembershipDetailSerializer)
+    @action(detail=True, methods=["post"])
+    def freeze(self, request, pk=None):
+        serializer = MembershipFreezeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        membership = services.freeze_membership(
+            membership=self.get_object(),
+            until=serializer.validated_data["until"],
+            user=request.user,
+        )
+        return Response(
+            MembershipDetailSerializer(membership, context=self.get_serializer_context()).data
+        )
+
+    @extend_schema(request=None, responses=MembershipDetailSerializer)
+    @action(detail=True, methods=["post"])
+    def unfreeze(self, request, pk=None):
+        membership = services.unfreeze_membership(
+            membership=self.get_object(), user=request.user
         )
         return Response(
             MembershipDetailSerializer(membership, context=self.get_serializer_context()).data
