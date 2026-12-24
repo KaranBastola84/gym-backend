@@ -29,6 +29,29 @@ API documentation: `/api/docs/` (OpenAPI schema at `/api/schema/`).
 - Gym settings are cached for 5 minutes and cleared after each settings change. Set `CACHE_BACKEND` and `CACHE_LOCATION` in `.env` (see `.env.example`).
 - With `DJANGO_DEBUG=0`, `CACHE_BACKEND` must be `django.core.cache.backends.redis.RedisCache`; any non-Redis backend stops startup with an error. LocMem is allowed only when `DJANGO_DEBUG=1`, because each worker would keep its own stale copy. Never cache money balances.
 
+## Backup and restore
+
+Use a PostgreSQL backup of the application database (`DB_NAME`).
+
+```bash
+# Backup
+pg_dump --format=custom --file=gymcms-$(date +%F).dump "$DB_NAME"
+
+# Restore into an empty database
+pg_restore --clean --if-exists --dbname="$DB_NAME" gymcms-$(date +%F).dump
+
+# After a restore, run migrations to confirm the schema is current
+venv/bin/python manage.py migrate
+```
+
+Test a restore on a test database before launch (NFR-08). Never restore over a live database without a fresh backup and the owner's approval.
+
+## Roles
+
+- **Admin** (`role=admin`): members, memberships, payments, attendance; also plans, payment methods, expense categories, expenses, staff accounts, reports, settings, audit log, voids and refunds.
+- **Staff** (`role=staff`): members, memberships (assign, renew, upgrade, freeze, cancel), payments, receipts, attendance, payment list limited to payments they received, and own daily collection report.
+- **Platform owner** (Django superuser, no tenant): `/api/platform/` creates gyms and their first admin. Gym users cannot use it.
+
 ## Test and lint
 
 Tests use the PostgreSQL server from `.env` and Django creates a separate test database (`test_gymcms` by default, or `TEST_DB_NAME`). The database user needs the `CREATEDB` right:
@@ -52,3 +75,5 @@ venv/bin/ruff check .
 | Dashboard and reports | `/api/dashboard/`, `/api/reports/summary/` |
 | Settings and audit | `/api/settings/`, `/api/audit-logs/` |
 | Platform | `/api/platform/gyms/`, `/api/platform/users/` |
+| Health | `/api/health/` (public readiness check) |
+| Reports (extra) | `/api/reports/summary/export/` (CSV, admin), `/api/reports/staff-activity/` (admin), `/api/reports/daily-closing/` (admin) |
