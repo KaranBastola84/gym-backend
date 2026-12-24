@@ -20,7 +20,10 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from core.views import HealthView
+
 urlpatterns = [
+    path("api/health/", HealthView.as_view(), name="health"),
     path("admin/", admin.site.urls),
     path("api/accounts/", include("accounts.urls")),
     path("api/", include("members.urls")),

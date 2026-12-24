@@ -1,5 +1,9 @@
+import logging
+
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
+
+logger = logging.getLogger("gymcms.error")
 
 
 class DomainError(Exception):
@@ -32,6 +36,16 @@ def _envelope(code, message, errors, status_code):
     return Response({"code": code, "message": message, "errors": errors}, status=status_code)
 
 
+def _unexpected_error_response(exc):
+    logger.error("Unhandled server error", exc_info=exc)
+    return _envelope(
+        "server_error",
+        "Something went wrong on the server. Try again.",
+        {},
+        500,
+    )
+
+
 def envelope_exception_handler(exc, context):
     """One error format for the whole API: code, message, errors."""
     if isinstance(exc, DomainError):
@@ -39,7 +53,7 @@ def envelope_exception_handler(exc, context):
 
     response = drf_exception_handler(exc, context)
     if response is None:
-        return None
+        return _unexpected_error_response(exc)
 
     detail = response.data
     code = _STATUS_CODES.get(response.status_code, "error")

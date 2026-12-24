@@ -140,3 +140,22 @@ class JsonFormatterTests(TestCase):
 
         self.assertIsNone(output["request_id"])
         self.assertIn("ValueError: boom", output["exception"])
+
+
+class HealthAndErrorHandlingTests(TestCase):
+    def test_health_endpoint_is_public(self):
+        from rest_framework.test import APIClient
+
+        response = APIClient().get("/api/health/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "ok")
+
+    def test_unexpected_exception_returns_safe_json_envelope(self):
+        from core.exceptions import envelope_exception_handler
+
+        response = envelope_exception_handler(RuntimeError("secret detail"), {})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.data["code"], "server_error")
+        self.assertNotIn("secret detail", str(response.data))
