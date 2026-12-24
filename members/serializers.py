@@ -1,3 +1,5 @@
+import re
+
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -84,6 +86,26 @@ class MemberCreateSerializer(serializers.ModelSerializer):
             "join_date",
         ]
         extra_kwargs = {"join_date": {"required": False}}
+
+    def validate_full_name(self, value):
+        name = value.strip()
+        if len(name) < 2:
+            raise serializers.ValidationError("Enter the full name (at least 2 characters).")
+        return name
+
+    def validate_phone(self, value):
+        phone = value.strip()
+        digits = re.sub(r"[\s\-()+]", "", phone)
+        if not re.fullmatch(r"\d{7,15}", digits):
+            raise serializers.ValidationError(
+                "Enter a valid phone number (7 to 15 digits)."
+            )
+        return phone
+
+    def validate_join_date(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError("Join date cannot be in the future.")
+        return value
 
     def validate_date_of_birth(self, value):
         if value and value > timezone.localdate():

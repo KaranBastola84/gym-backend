@@ -267,3 +267,49 @@ class MemberApiTests(TestCase):
         response = self.client.get(f"/api/members/{other_member['id']}/profile/")
 
         self.assertEqual(response.status_code, 404)
+
+
+class MemberValidationTests(TestCase):
+    def test_invalid_phone_name_and_join_date_are_rejected(self):
+        from rest_framework.test import APIClient
+
+        from core.models import Tenant
+
+        tenant = Tenant.objects.create(name="Gym V", slug="gym-v")
+        User.objects.create_user(
+            username="admin-v",
+            email="admin-v@example.com",
+            password="Str0ng-Pass-9931",
+            role=User.Role.ADMIN,
+            tenant=tenant,
+        )
+        client = APIClient()
+        login = client.post(
+            "/api/accounts/auth/login/",
+            {"username": "admin-v", "password": "Str0ng-Pass-9931"},
+            format="json",
+        )
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['token']}")
+
+        bad_phone = client.post(
+            "/api/members/", {"full_name": "Valid Name", "phone": "abc"}, format="json"
+        )
+        blank_name = client.post(
+            "/api/members/", {"full_name": " ", "phone": "9800000001"}, format="json"
+        )
+        future_join = client.post(
+            "/api/members/",
+            {
+                "full_name": "Future Joiner",
+                "phone": "9800000002",
+                "join_date": "2999-01-01",
+            },
+            format="json",
+        )
+
+        self.assertEqual(bad_phone.status_code, 400)
+        self.assertIn("phone", bad_phone.data["errors"])
+        self.assertEqual(blank_name.status_code, 400)
+        self.assertIn("full_name", blank_name.data["errors"])
+        self.assertEqual(future_join.status_code, 400)
+        self.assertIn("join_date", future_join.data["errors"])
