@@ -145,7 +145,9 @@ def deactivate_staff(*, user, actor):
 
 def activate_staff(*, user, actor):
     user.is_active = True
-    user.save(update_fields=["is_active"])
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    user.save(update_fields=["is_active", "failed_login_attempts", "locked_until"])
     record_audit(
         actor=actor,
         action=AuditLog.Action.ACTIVATE,
@@ -159,7 +161,9 @@ def activate_staff(*, user, actor):
 def reset_staff_password(*, user, new_password, actor):
     with transaction.atomic():
         user.set_password(new_password)
-        user.save(update_fields=["password"])
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        user.save(update_fields=["password", "failed_login_attempts", "locked_until"])
         Token.objects.filter(user=user).delete()
         record_audit(
             actor=actor,

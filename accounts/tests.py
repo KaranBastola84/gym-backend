@@ -445,3 +445,50 @@ class LoginHistoryTests(AccountTestMixin, TestCase):
         response = self.staff_client.get("/api/accounts/auth/login-history/")
 
         self.assertEqual(response.status_code, 403)
+
+
+class AccountLockoutTests(AccountTestMixin, TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Gym A", slug="gym-a")
+        self.staff = self.make_user("staff-a", self.tenant)
+
+    def test_account_locks_after_five_failed_attempts(self):
+        for _ in range(4):
+            _, response = self.login("staff-a", "wrong-password")
+            self.assertEqual(response.data["code"], "invalid_credentials")
+        _, fifth = self.login("staff-a", "wrong-password")
+        _, correct = self.login("staff-a", PASSWORD)
+
+        self.assertEqual(fifth.status_code, 400)
+        self.assertEqual(fifth.data["code"], "account_locked")
+        self.assertEqual(correct.status_code, 400)
+        self.assertEqual(correct.data["code"], "account_locked")
+        self.staff.refresh_from_db()
+        self.assertIsNotNone(self.staff.locked_until)
+
+    def test_lock_expires_and_success_resets_counter(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        for _ in range(5):
+            self.login("staff-a", "wrong-password")
+        self.staff.refresh_from_db()
+        self.staff.locked_until = timezone.now() - timedelta(minutes=1)
+        self.staff.save(update_fields=["locked_until"])
+
+        _, response = self.login("staff-a", PASSWORD)
+
+        self.assertEqual(response.status_code, 200)
+        self.staff.refresh_from_db()
+        self.assertEqual(self.staff.failed_login_attempts, 0)
+        self.assertIsNone(self.staff.locked_until)
+
+    def test_successful_login_resets_failed_count(self):
+        self.login("staff-a", "wrong-password")
+        self.login("staff-a", "wrong-password")
+        _, ok = self.login("staff-a", PASSWORD)
+
+        self.assertEqual(ok.status_code, 200)
+        self.staff.refresh_from_db()
+        self.assertEqual(self.staff.failed_login_attempts, 0)

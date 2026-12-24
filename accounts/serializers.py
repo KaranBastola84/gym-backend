@@ -1,7 +1,14 @@
+from datetime import timedelta
+
 from django.contrib.auth import password_validation
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import LoginActivity, User
+
+MAX_FAILED_LOGIN_ATTEMPTS = 5
+LOCKOUT_MINUTES = 15
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -64,21 +71,61 @@ class LoginSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         username = attrs["username"].strip()
-        user = (
-            User.objects.filter(username__iexact=username).first()
-            or User.objects.filter(email__iexact=username).first()
-        )
-        self.user = user
+        error = None
+        with transaction.atomic():
+            user = (
+                User.objects.select_for_update().filter(username__iexact=username).first()
+                or User.objects.select_for_update().filter(email__iexact=username).first()
+            )
+            self.user = user
+            if user is None:
+                error = serializers.ValidationError(
+                    "Invalid username/email or password.", code="invalid_credentials"
+                )
+            else:
+                error = self._check_password(user, attrs["password"])
+                if error is None:
+                    attrs["user"] = user
+        if error is not None:
+            raise error
+        return attrs
 
-        if user is None or not user.check_password(attrs["password"]):
-            raise serializers.ValidationError(
+    def _check_password(self, user, password):
+        """Check the password and lock the account after repeated failures (FR-05)."""
+        now = timezone.now()
+        if user.locked_until is not None:
+            if user.locked_until > now:
+                return serializers.ValidationError(
+                    "Too many failed attempts. This account is locked for a short time.",
+                    code="account_locked",
+                )
+            # Lock has expired: start with a clean count.
+            user.locked_until = None
+            user.failed_login_attempts = 0
+            user.save(update_fields=["locked_until", "failed_login_attempts"])
+        if not user.check_password(password):
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= MAX_FAILED_LOGIN_ATTEMPTS:
+                user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+                user.failed_login_attempts = 0
+                user.save(update_fields=["locked_until", "failed_login_attempts"])
+                return serializers.ValidationError(
+                    "Too many failed attempts. This account is locked for a short time.",
+                    code="account_locked",
+                )
+            user.save(update_fields=["failed_login_attempts"])
+            return serializers.ValidationError(
                 "Invalid username/email or password.", code="invalid_credentials"
             )
         if not user.is_active:
-            raise serializers.ValidationError("This account has been deactivated.", code="inactive")
-
-        attrs["user"] = user
-        return attrs
+            return serializers.ValidationError(
+                "This account has been deactivated.", code="inactive"
+            )
+        if user.failed_login_attempts or user.locked_until is not None:
+            user.failed_login_attempts = 0
+            user.locked_until = None
+            user.save(update_fields=["failed_login_attempts", "locked_until"])
+        return None
 
 
 class LoginResponseSerializer(serializers.Serializer):

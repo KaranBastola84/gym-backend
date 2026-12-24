@@ -26,6 +26,8 @@ class User(AbstractUser):
         related_name="users",
     )
     token_last_used_at = models.DateTimeField(null=True, blank=True, editable=False)
+    failed_login_attempts = models.PositiveSmallIntegerField(default=0, editable=False)
+    locked_until = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = UserManager()
 
