@@ -1,4 +1,11 @@
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load the local .env first so its database settings are used;
+# setdefault only fills values that are still missing (for example in CI).
+load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
 os.environ.setdefault("DJANGO_SECRET_KEY", "test-secret-key")
 os.environ.setdefault("DB_NAME", "test")
