@@ -36,7 +36,16 @@ def _lock_membership(*, tenant, membership):
     return Membership.all_objects.select_for_update().get(pk=membership.pk, tenant=tenant)
 
 
-def assign_membership(*, member, plan, user, start_date=None):
+def assign_membership(
+    *,
+    member,
+    plan,
+    user,
+    start_date=None,
+    discount_percent=ZERO,
+    discount_amount=ZERO,
+    discount_reason="",
+):
     """Assign a plan to a member and create its invoice (FR-14, FR-18)."""
     tenant = require_tenant(user)
     with transaction.atomic():
@@ -69,6 +78,9 @@ def assign_membership(*, member, plan, user, start_date=None):
             plan=plan,
             invoice_type=Invoice.Type.NEW,
             user=user,
+            discount_percent=discount_percent,
+            discount_amount=discount_amount,
+            discount_reason=discount_reason,
         )
         record_audit(
             actor=user,
@@ -87,7 +99,15 @@ def assign_membership(*, member, plan, user, start_date=None):
     return membership
 
 
-def renew_membership(*, membership, plan, user):
+def renew_membership(
+    *,
+    membership,
+    plan,
+    user,
+    discount_percent=ZERO,
+    discount_amount=ZERO,
+    discount_reason="",
+):
     """Renew after the old expiry; starts on the payment date when late (FR-15, rule 3, 6)."""
     tenant = require_tenant(user)
     with transaction.atomic():
@@ -134,6 +154,9 @@ def renew_membership(*, membership, plan, user):
             plan=plan,
             invoice_type=Invoice.Type.RENEWAL,
             user=user,
+            discount_percent=discount_percent,
+            discount_amount=discount_amount,
+            discount_reason=discount_reason,
         )
         record_audit(
             actor=user,
@@ -170,7 +193,15 @@ def _unused_days_credit(*, membership, invoice, today):
     return (paid * remaining_days / total_days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def upgrade_membership(*, membership, plan, user):
+def upgrade_membership(
+    *,
+    membership,
+    plan,
+    user,
+    discount_percent=ZERO,
+    discount_amount=ZERO,
+    discount_reason="",
+):
     """Switch to a new plan now; unused value is credited and old dues remain (FR-15, rule)."""
     tenant = require_tenant(user)
     with transaction.atomic():
@@ -209,6 +240,9 @@ def upgrade_membership(*, membership, plan, user):
             invoice_type=Invoice.Type.UPGRADE,
             user=user,
             credit_amount=credit,
+            discount_percent=discount_percent,
+            discount_amount=discount_amount,
+            discount_reason=discount_reason,
         )
         record_audit(
             actor=user,

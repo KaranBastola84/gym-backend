@@ -1,3 +1,6 @@
+import mimetypes
+
+from django.http import FileResponse, Http404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -63,7 +66,7 @@ class MemberViewSet(
 
     def get_queryset(self):
         status_filter = self.request.query_params.get("status", "active")
-        if self.action in ("retrieve", "profile"):
+        if self.action in ("retrieve", "profile", "photo"):
             status_filter = "all"
         if status_filter not in selectors.STATUS_CHOICES:
             status_filter = "active"
@@ -113,3 +116,22 @@ class MemberViewSet(
     def profile(self, request, pk=None):
         member = self.get_object()
         return Response(MemberProfileSerializer(member).data)
+
+    @extend_schema(
+        summary="Download a member photo",
+        responses={200: {"type": "string", "format": "binary"}},
+    )
+    @action(detail=True, methods=["get"])
+    def photo(self, request, pk=None):
+        """Serve the photo only to signed-in staff of the same gym (NFR-04)."""
+        member = self.get_object()
+        if not member.photo:
+            raise Http404
+        content_type, _ = mimetypes.guess_type(member.photo.name)
+        response = FileResponse(
+            member.photo.open("rb"),
+            content_type=content_type or "application/octet-stream",
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Disposition"] = "inline"
+        return response

@@ -22,6 +22,12 @@ class Member(TenantScopedModel):
     emergency_contact_name = models.CharField(max_length=150, blank=True)
     emergency_contact_phone = models.CharField(max_length=20, blank=True)
     join_date = models.DateField(default=timezone.localdate)
+    health_notes = models.TextField(blank=True)
+    photo = models.FileField(upload_to="member_photos/", blank=True)
+    photo_consent = models.BooleanField(default=False)
+    waiver_signed = models.BooleanField(default=False)
+    waiver_signed_at = models.DateTimeField(null=True, blank=True)
+    leaderboard_opt_out = models.BooleanField(default=False)
     archived_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

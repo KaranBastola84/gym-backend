@@ -109,10 +109,42 @@ class MembershipDetailSerializer(MembershipStatusMixin, serializers.ModelSeriali
         }
 
 
-class MembershipCreateSerializer(serializers.Serializer):
+class MembershipDiscountMixin:
+    """Optional discount fields shared by assign, renew and upgrade (FR-22)."""
+
+    def validate(self, attrs):
+        if attrs.get("discount_percent") and attrs.get("discount_amount"):
+            raise serializers.ValidationError(
+                {"discount_amount": "Give a discount as a percent or an amount, not both."}
+            )
+        if attrs.get("discount_amount") is not None and attrs["discount_amount"] <= 0:
+            attrs.pop("discount_amount")
+        if attrs.get("discount_percent") is not None and attrs["discount_percent"] <= 0:
+            attrs.pop("discount_percent")
+        return attrs
+
+    def discount_kwargs(self):
+        data = self.validated_data
+        return {
+            "discount_percent": data.get("discount_percent") or 0,
+            "discount_amount": data.get("discount_amount") or 0,
+            "discount_reason": data.get("discount_reason", ""),
+        }
+
+
+class MembershipCreateSerializer(MembershipDiscountMixin, serializers.Serializer):
     member = serializers.PrimaryKeyRelatedField(queryset=Member.all_objects.all())
     plan = serializers.PrimaryKeyRelatedField(queryset=Plan.all_objects.all())
     start_date = serializers.DateField(required=False)
+    discount_percent = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False
+    )
+    discount_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=0, required=False
+    )
+    discount_reason = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
 
     def _check_tenant(self, value):
         request = self.context.get("request")
@@ -127,8 +159,17 @@ class MembershipCreateSerializer(serializers.Serializer):
         return self._check_tenant(value)
 
 
-class MembershipPlanActionSerializer(serializers.Serializer):
+class MembershipPlanActionSerializer(MembershipDiscountMixin, serializers.Serializer):
     plan = serializers.PrimaryKeyRelatedField(queryset=Plan.all_objects.all())
+    discount_percent = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100, required=False
+    )
+    discount_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=0, required=False
+    )
+    discount_reason = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
 
     def validate_plan(self, value):
         request = self.context.get("request")

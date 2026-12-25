@@ -144,6 +144,7 @@ class InvoiceApiTests(PaymentTestMixin, TestCase):
                 "member",
                 "member_name",
                 "plan_name",
+                "discount_amount",
                 "total",
                 "amount_paid",
                 "waived_amount",

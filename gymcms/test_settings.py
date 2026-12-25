@@ -1,4 +1,5 @@
 import os
+import tempfile
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -24,6 +25,8 @@ DATABASES["default"]["TEST"] = {
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
+
+MEDIA_ROOT = tempfile.mkdtemp(prefix="gymcms-test-media-")
 
 CACHES = {
     "default": {

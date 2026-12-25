@@ -31,6 +31,17 @@ class Invoice(TenantScopedModel):
     plan_price = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
     admission_fee = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
     credit_amount = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
+    discount_reason = models.CharField(max_length=255, blank=True)
+    discount_approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="invoices_discounted",
+        editable=False,
+    )
     total = models.DecimalField(max_digits=10, decimal_places=2)
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
     waived_amount = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
@@ -59,6 +70,15 @@ class Invoice(TenantScopedModel):
             models.CheckConstraint(
                 condition=models.Q(credit_amount__gte=0),
                 name="invoice_credit_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(discount_percent__gte=0)
+                & models.Q(discount_percent__lte=100),
+                name="invoice_discount_percent_between_0_and_100",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(discount_amount__gte=0),
+                name="invoice_discount_amount_not_negative",
             ),
             models.CheckConstraint(
                 condition=models.Q(amount_paid__gte=0),

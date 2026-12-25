@@ -10,6 +10,8 @@ from .models import Member
 def register_member(*, data, user):
     """Create a member and give it the next code for its gym."""
     tenant = require_tenant(user)
+    if data.get("waiver_signed"):
+        data["waiver_signed_at"] = timezone.now()
     with transaction.atomic():
         member = Member.objects.create(tenant=tenant, created_by=user, **data)
         member.member_code = f"M-{member.pk:06d}"
@@ -35,6 +37,10 @@ def duplicate_phone_warning(*, tenant, phone, exclude_member_id=None):
 def update_member(*, member, data):
     for field, value in data.items():
         setattr(member, field, value)
+    if member.waiver_signed and member.waiver_signed_at is None:
+        member.waiver_signed_at = timezone.now()
+    if not member.waiver_signed:
+        member.waiver_signed_at = None
     member.save()
     return member
 

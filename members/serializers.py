@@ -29,6 +29,13 @@ class MemberListSerializer(serializers.ModelSerializer):
 
 class MemberDetailSerializer(serializers.ModelSerializer):
     status = serializers.CharField(read_only=True)
+    photo_url = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_photo_url(self, obj):
+        if not obj.photo:
+            return None
+        return f"/api/members/{obj.pk}/photo/"
 
     class Meta:
         model = Member
@@ -43,6 +50,12 @@ class MemberDetailSerializer(serializers.ModelSerializer):
             "emergency_contact_name",
             "emergency_contact_phone",
             "join_date",
+            "health_notes",
+            "photo_url",
+            "photo_consent",
+            "waiver_signed",
+            "waiver_signed_at",
+            "leaderboard_opt_out",
             "status",
             "archived_at",
             "created_at",
@@ -72,6 +85,30 @@ class MemberCreateResponseSerializer(MemberDetailSerializer):
         return DuplicatePhoneWarningSerializer(warning).data
 
 
+MAX_PHOTO_BYTES = 2 * 1024 * 1024
+PHOTO_SIGNATURES = (
+    ("image/jpeg", b"\xff\xd8\xff"),
+    ("image/png", b"\x89PNG\r\n\x1a\n"),
+)
+
+
+def validate_photo_file(value):
+    """Check photo type, signature and size (security category 12; FR-11)."""
+    if value.size > MAX_PHOTO_BYTES:
+        raise serializers.ValidationError("Photo must be 2 MB or smaller.")
+    content_type = getattr(value, "content_type", "")
+    if content_type not in ("image/jpeg", "image/png", "image/webp"):
+        raise serializers.ValidationError("Photo must be a JPEG, PNG or WebP image.")
+    value.seek(0)
+    head = value.read(16)
+    value.seek(0)
+    is_webp = head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+    matches = any(head.startswith(sig) for _, sig in PHOTO_SIGNATURES) or is_webp
+    if not matches:
+        raise serializers.ValidationError("The file is not a valid image.")
+    return value
+
+
 class MemberCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
@@ -84,8 +121,21 @@ class MemberCreateSerializer(serializers.ModelSerializer):
             "emergency_contact_name",
             "emergency_contact_phone",
             "join_date",
+            "health_notes",
+            "photo",
+            "photo_consent",
+            "waiver_signed",
+            "leaderboard_opt_out",
         ]
         extra_kwargs = {"join_date": {"required": False}}
+
+    def validate_photo(self, value):
+        return validate_photo_file(value)
+
+    def validate_health_notes(self, value):
+        if len(value) > 5000:
+            raise serializers.ValidationError("Health notes must be 5000 characters or fewer.")
+        return value
 
     def validate_full_name(self, value):
         name = value.strip()

@@ -22,6 +22,7 @@ class AuditLog(models.Model):
         REFUND = "refund", "Refund payment"
         UPDATE_SETTINGS = "update_settings", "Update settings"
         EXPENSE = "expense", "Record expense"
+        DISCOUNT = "discount", "Give discount"
 
     class Entity(models.TextChoices):
         STAFF = "staff", "Staff account"

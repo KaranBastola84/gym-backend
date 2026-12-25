@@ -146,6 +146,7 @@ class MembershipViewSet(
             plan=data["plan"],
             start_date=data.get("start_date"),
             user=request.user,
+            **serializer.discount_kwargs(),
         )
         return Response(
             MembershipDetailSerializer(membership, context=self.get_serializer_context()).data,
@@ -164,6 +165,7 @@ class MembershipViewSet(
             membership=self.get_object(),
             plan=serializer.validated_data["plan"],
             user=request.user,
+            **serializer.discount_kwargs(),
         )
         return Response(
             MembershipDetailSerializer(membership, context=self.get_serializer_context()).data,
@@ -182,6 +184,7 @@ class MembershipViewSet(
             membership=self.get_object(),
             plan=serializer.validated_data["plan"],
             user=request.user,
+            **serializer.discount_kwargs(),
         )
         return Response(
             MembershipDetailSerializer(membership, context=self.get_serializer_context()).data,

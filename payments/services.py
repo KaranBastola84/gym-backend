@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -14,12 +14,70 @@ from .models import Invoice, Payment, PaymentMethod, Refund
 ZERO = Decimal("0.00")
 
 
-def create_membership_invoice(*, member, membership, plan, invoice_type, user, credit_amount=ZERO):
-    """Create the invoice for a new, renewed or upgraded membership (FR-18)."""
+def _calculate_discount(*, payable, user, discount_percent=ZERO, discount_amount=ZERO):
+    """Apply a discount within the role limit (FR-22). Admins have no percent limit."""
+    if discount_percent and discount_amount:
+        raise DomainError(
+            "Give a discount as a percent or an amount, not both.", code="discount_conflict"
+        )
+    if discount_percent < 0 or discount_amount < 0:
+        raise DomainError("A discount cannot be negative.", code="discount_negative")
+    if discount_percent > 100:
+        raise DomainError("Discount percent cannot be more than 100.", code="discount_too_large")
+    if payable <= 0:
+        if discount_percent or discount_amount:
+            raise DomainError("There is no amount to discount.", code="discount_no_amount")
+        return ZERO, ZERO
+    if discount_percent:
+        amount = (payable * discount_percent / Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    else:
+        amount = discount_amount
+    if amount > payable:
+        raise DomainError("Discount is more than the amount payable.", code="discount_too_large")
+    if amount > 0:
+        from gym_settings.services import get_settings
+
+        effective_percent = amount * Decimal("100") / payable
+        if not getattr(user, "is_admin", False):
+            limit = get_settings(tenant=user.tenant).discount_max_percent
+            if effective_percent > limit:
+                raise DomainError(
+                    f"Staff can give at most {limit}% discount. Ask an admin.",
+                    code="discount_limit",
+                )
+        if not discount_percent:
+            discount_percent = effective_percent.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return amount, discount_percent
+
+
+def create_membership_invoice(
+    *,
+    member,
+    membership,
+    plan,
+    invoice_type,
+    user,
+    credit_amount=ZERO,
+    discount_percent=ZERO,
+    discount_amount=ZERO,
+    discount_reason="",
+):
+    """Create the invoice for a new, renewed or upgraded membership (FR-18, FR-22)."""
     admission_fee = plan.admission_fee if invoice_type == Invoice.Type.NEW else ZERO
     gross = plan.price + admission_fee
     credit = min(credit_amount, gross)
-    total = gross - credit
+    payable = gross - credit
+    discount_amount, discount_percent = _calculate_discount(
+        payable=payable,
+        user=user,
+        discount_percent=discount_percent,
+        discount_amount=discount_amount,
+    )
+    if discount_amount > 0 and not discount_reason.strip():
+        raise DomainError("A discount needs a reason.", code="discount_reason_required")
+    total = payable - discount_amount
     with transaction.atomic():
         invoice = Invoice.objects.create(
             tenant=member.tenant,
@@ -30,11 +88,29 @@ def create_membership_invoice(*, member, membership, plan, invoice_type, user, c
             plan_price=plan.price,
             admission_fee=admission_fee,
             credit_amount=credit,
+            discount_percent=discount_percent,
+            discount_amount=discount_amount,
+            discount_reason=discount_reason.strip(),
+            discount_approved_by=user if discount_amount > 0 else None,
             total=total,
             created_by=user,
         )
         invoice.number = f"INV-{invoice.pk:06d}"
         invoice.save(update_fields=["number", "updated_at"])
+        if discount_amount > 0:
+            record_audit(
+                actor=user,
+                action=AuditLog.Action.DISCOUNT,
+                entity_type=AuditLog.Entity.INVOICE,
+                entity_id=invoice.id,
+                summary=f"Discount {discount_amount} ({discount_percent}%) on {invoice.number}",
+                new_values={
+                    "invoice": invoice.number,
+                    "discount_percent": str(discount_percent),
+                    "discount_amount": str(discount_amount),
+                    "reason": discount_reason.strip(),
+                },
+            )
     return invoice
 
 
