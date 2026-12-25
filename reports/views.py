@@ -18,8 +18,12 @@ from . import selectors
 from .serializers import (
     ActionListSerializer,
     DailyClosingSerializer,
+    DailySummarySerializer,
     DashboardSerializer,
     InactiveMembersSerializer,
+    ReminderLogSerializer,
+    ReminderPreviewResponseSerializer,
+    ReminderSendSerializer,
     ReportSummarySerializer,
     StaffActivitySerializer,
     UnusualActivitySerializer,
@@ -250,3 +254,129 @@ class UnusualActivityView(APIView):
     def get(self, request):
         data = selectors.get_unusual_activity(tenant=require_tenant(request.user))
         return Response(UnusualActivitySerializer(data).data)
+
+
+@extend_schema(tags=["Reminders"])
+class ReminderPreviewView(APIView):
+    """List members who would get an expiry or due reminder (FR-39). Admins only."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(
+        summary="Preview reminder targets",
+        parameters=[OpenApiParameter("kind", str, enum=["expiry", "due"])],
+        responses=ReminderPreviewResponseSerializer,
+    )
+    def get(self, request):
+        from . import reminders
+
+        tenant = require_tenant(request.user)
+        kind = request.query_params.get("kind") or None
+        if kind not in (None, "expiry", "due"):
+            raise ValidationError({"kind": ["Choose expiry or due."]})
+        provider = reminders.reminder_provider_name()
+        targets = [
+            {
+                "kind": target["kind"],
+                "member": target["member"].id,
+                "member_code": target["member"].member_code,
+                "member_name": target["member"].full_name,
+                "phone": target["member"].phone,
+                "message": target["message"],
+            }
+            for target in reminders.build_targets(tenant=tenant, kind=kind)
+        ]
+        data = {"provider": provider, "is_mock": provider == "mock", "targets": targets}
+        return Response(ReminderPreviewResponseSerializer(data).data)
+
+
+@extend_schema(tags=["Reminders"])
+class ReminderSendView(APIView):
+    """Prepare reminders through the provider interface. Mock provider does not deliver (FR-39)."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(
+        summary="Send reminders",
+        request=ReminderSendSerializer,
+        responses={201: ReminderLogSerializer(many=True)},
+    )
+    def post(self, request):
+        from . import reminders
+
+        serializer = ReminderSendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        logs = reminders.send_reminders(
+            tenant=require_tenant(request.user),
+            user=request.user,
+            channel=serializer.validated_data["channel"],
+            kind=serializer.validated_data.get("kind"),
+        )
+        rows = [
+            {
+                "id": log.id,
+                "member": log.member_id,
+                "member_name": log.member.full_name,
+                "kind": log.kind,
+                "channel": log.channel,
+                "recipient": log.recipient,
+                "message": log.message,
+                "status": log.status,
+                "provider": log.provider,
+                "created_at": log.created_at,
+            }
+            for log in logs
+        ]
+        return Response(ReminderLogSerializer(rows, many=True).data, status=201)
+
+
+@extend_schema(tags=["Reminders"])
+class ReminderLogListView(APIView):
+    """Recent reminder logs. Admins only (FR-39)."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(summary="List reminder logs", responses=ReminderLogSerializer(many=True))
+    def get(self, request):
+        from .models import ReminderLog
+
+        logs = (
+            ReminderLog.all_objects.filter(tenant=require_tenant(request.user))
+            .select_related("member")
+            .order_by("-created_at", "-id")[:100]
+        )
+        rows = [
+            {
+                "id": log.id,
+                "member": log.member_id,
+                "member_name": log.member.full_name,
+                "kind": log.kind,
+                "channel": log.channel,
+                "recipient": log.recipient,
+                "message": log.message,
+                "status": log.status,
+                "provider": log.provider,
+                "created_at": log.created_at,
+            }
+            for log in logs
+        ]
+        return Response(ReminderLogSerializer(rows, many=True).data)
+
+
+@extend_schema(tags=["Reports"])
+class DailySummaryView(APIView):
+    """Owner daily summary of collections, check-ins, refunds and expenses (FR-73). Admins only."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(
+        summary="Get the daily owner summary",
+        parameters=[OpenApiParameter("date", str, description="Day as YYYY-MM-DD.")],
+        responses=DailySummarySerializer,
+    )
+    def get(self, request):
+        from . import reminders
+
+        date = parse_date_param(request.query_params.get("date"), "date") or timezone.localdate()
+        data = reminders.daily_summary(tenant=require_tenant(request.user), date=date)
+        return Response(DailySummarySerializer(data).data)

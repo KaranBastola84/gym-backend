@@ -17,6 +17,7 @@ EDITABLE_FIELDS = (
     "expiring_days",
     "reminder_days",
     "inactive_days",
+    "rest_days",
     "discount_max_percent",
 )
 

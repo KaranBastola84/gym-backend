@@ -1,3 +1,4 @@
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -7,11 +8,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.exceptions import DomainError
+from core.permissions import IsAdminRole
 from core.query_params import date_range_params, parse_date_param, parse_int_param
+from core.tenancy import require_tenant
 from members.models import Member
 
 from . import selectors, services
-from .models import Attendance, MemberCredential
+from .models import Attendance, Holiday, MemberCredential
 from .serializers import (
     AttendanceSerializer,
     CheckInResponseSerializer,
@@ -23,6 +26,8 @@ from .serializers import (
     GroupMemberAddSerializer,
     GroupSerializer,
     GroupUpdateSerializer,
+    HolidaySerializer,
+    LeaderboardSerializer,
     MemberCredentialCreateSerializer,
     MemberCredentialSerializer,
     StaffAttendanceCheckInResponseSerializer,
@@ -101,10 +106,16 @@ class AttendanceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
             method=data.get("method", Attendance.Method.MANUAL),
             override_reason=data.get("override_reason", ""),
         )
+        member = data["resolved_member"]
         body = {
             "attendance": attendance,
             "already_checked_in": not created,
             "warnings": warnings,
+            "greetings": services.check_in_greetings(member=member, today=attendance.date),
+            "badges_earned": [
+                {"code": badge.code, "label": badge.label}
+                for badge in services.member_badges(member=member)
+            ],
         }
         return Response(
             CheckInResponseSerializer(body).data,
@@ -380,12 +391,87 @@ class DeviceScanView(APIView):
             user=request.user,
             override_reason=data.get("override_reason", ""),
         )
+        member = attendance.member
         body = {
             "attendance": attendance,
             "already_checked_in": not created,
             "warnings": warnings,
+            "greetings": services.check_in_greetings(member=member, today=attendance.date),
+            "badges_earned": [
+                {"code": badge.code, "label": badge.label}
+                for badge in services.member_badges(member=member)
+            ],
         }
         return Response(
             CheckInResponseSerializer(body).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+@extend_schema(tags=["Attendance"])
+class HolidayViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Gym holidays that do not break member streaks (FR-74). Admins manage them."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+    serializer_class = HolidaySerializer
+    http_method_names = ["get", "post", "delete", "head", "options"]
+
+    def get_queryset(self):
+        tenant = getattr(self.request.user, "tenant", None)
+        return Holiday.all_objects.filter(tenant=tenant).order_by("-date")
+
+    def perform_create(self, serializer):
+        tenant = require_tenant(self.request.user)
+        if Holiday.all_objects.filter(
+            tenant=tenant, date=serializer.validated_data["date"]
+        ).exists():
+            raise DomainError("A holiday already exists on this date.", code="holiday_exists")
+        serializer.save(tenant=tenant)
+
+
+@extend_schema(tags=["Attendance"])
+class LeaderboardView(APIView):
+    """Monthly visit leaderboard (FR-76). Staff and admins can view it."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Get the monthly leaderboard",
+        parameters=[
+            OpenApiParameter("month", str, description="Month as YYYY-MM. Defaults to this month.")
+        ],
+        responses=LeaderboardSerializer,
+    )
+    def get(self, request):
+        import calendar
+        from datetime import date
+
+        from rest_framework.exceptions import ValidationError
+
+        from core.tenancy import require_tenant
+
+        today = timezone.localdate()
+        raw = request.query_params.get("month")
+        if raw:
+            try:
+                year_text, month_text = raw.split("-")
+                year, month = int(year_text), int(month_text)
+                date(year, month, 1)
+            except (ValueError, TypeError):
+                raise ValidationError({"month": ["Enter a month as YYYY-MM."]}) from None
+        else:
+            year, month = today.year, today.month
+        last_day = calendar.monthrange(year, month)[1]
+        rows = selectors.get_leaderboard(
+            tenant=require_tenant(request.user),
+            date_from=date(year, month, 1),
+            date_to=date(year, month, last_day),
+        )
+        return Response(
+            LeaderboardSerializer({"month": f"{year:04d}-{month:02d}", "rows": rows}).data
         )

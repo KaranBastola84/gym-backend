@@ -23,6 +23,7 @@ class GymSettingsSerializer(serializers.ModelSerializer):
             "expiring_days",
             "reminder_days",
             "inactive_days",
+            "rest_days",
             "discount_max_percent",
             "updated_at",
         ]

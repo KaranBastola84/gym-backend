@@ -170,3 +170,43 @@ class MemberCredential(TenantScopedModel):
 
     def __str__(self):
         return f"{self.kind} credential for {self.member_id}"
+
+
+class Holiday(TenantScopedModel):
+    """A gym holiday that does not break a member's streak (FR-74)."""
+
+    date = models.DateField()
+    name = models.CharField(max_length=120)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "date"], name="unique_holiday_per_day"),
+        ]
+        indexes = [models.Index(fields=["tenant", "date"])]
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"{self.name} on {self.date}"
+
+
+class Badge(TenantScopedModel):
+    """A visit milestone badge awarded to a member (FR-75)."""
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="badges"
+    )
+    code = models.CharField(max_length=40)
+    label = models.CharField(max_length=120)
+    awarded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "member", "code"], name="unique_badge_per_member"
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "member"])]
+        ordering = ["awarded_at", "id"]
+
+    def __str__(self):
+        return f"{self.label} for {self.member_id}"

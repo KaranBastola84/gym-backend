@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from core.exceptions import DomainError
 from members.models import Member
@@ -112,3 +112,27 @@ def list_group_members(*, tenant, group):
         .select_related("member")
         .order_by("member__full_name", "id")
     )
+
+
+def get_leaderboard(*, tenant, date_from, date_to, limit=10):
+    """Monthly visit leaderboard; opted-out and archived members are left out (FR-76)."""
+    rows = (
+        Attendance.all_objects.filter(tenant=tenant, date__range=(date_from, date_to))
+        .exclude(member__archived_at__isnull=False)
+        .exclude(member__leaderboard_opt_out=True)
+        .values(
+            "member_id", "member__member_code", "member__full_name"
+        )
+        .annotate(visits=Count("id"))
+        .order_by("-visits", "member__full_name", "member_id")[:limit]
+    )
+    return [
+        {
+            "rank": index,
+            "member": row["member_id"],
+            "member_code": row["member__member_code"],
+            "member_name": row["member__full_name"],
+            "visits": row["visits"],
+        }
+        for index, row in enumerate(rows, start=1)
+    ]

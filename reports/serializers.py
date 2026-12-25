@@ -127,3 +127,54 @@ class UnusualActivityAlertSerializer(serializers.Serializer):
 class UnusualActivitySerializer(serializers.Serializer):
     generated_at = serializers.DateTimeField()
     alerts = UnusualActivityAlertSerializer(many=True)
+
+
+class ReminderLogSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    member = serializers.IntegerField()
+    member_name = serializers.CharField()
+    kind = serializers.CharField()
+    channel = serializers.CharField()
+    recipient = serializers.CharField()
+    message = serializers.CharField()
+    status = serializers.CharField()
+    provider = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class ReminderPreviewSerializer(serializers.Serializer):
+    kind = serializers.CharField()
+    member = serializers.IntegerField()
+    member_code = serializers.CharField()
+    member_name = serializers.CharField()
+    phone = serializers.CharField()
+    message = serializers.CharField()
+
+
+class ReminderPreviewResponseSerializer(serializers.Serializer):
+    provider = serializers.CharField()
+    is_mock = serializers.BooleanField()
+    targets = ReminderPreviewSerializer(many=True)
+
+
+class ReminderSendSerializer(serializers.Serializer):
+    channel = serializers.ChoiceField(choices=["sms", "email"], default="sms")
+    kind = serializers.ChoiceField(choices=["expiry", "due"], required=False)
+
+
+class DailySummarySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    collections = serializers.DecimalField(max_digits=12, decimal_places=2)
+    refunds = serializers.DecimalField(max_digits=12, decimal_places=2)
+    expenses = serializers.DecimalField(max_digits=12, decimal_places=2)
+    net = serializers.DecimalField(max_digits=12, decimal_places=2)
+    check_ins = serializers.IntegerField()
+    new_members = serializers.IntegerField()
+
+
+class BSDateSerializer(serializers.Serializer):
+    ad = serializers.DateField()
+    bs = serializers.CharField(allow_null=True)
+    bs_year = serializers.IntegerField(allow_null=True)
+    bs_month = serializers.IntegerField(allow_null=True)
+    bs_day = serializers.IntegerField(allow_null=True)

@@ -21,6 +21,7 @@ class GymSettings(TimeStampedModel):
     expiring_days = models.PositiveSmallIntegerField(default=7)
     reminder_days = models.PositiveSmallIntegerField(default=3)
     inactive_days = models.PositiveSmallIntegerField(default=30)
+    rest_days = models.PositiveSmallIntegerField(default=1)
     discount_max_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
 
     class Meta:

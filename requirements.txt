@@ -18,3 +18,4 @@ sqlparse==0.6.1
 typing_extensions==4.16.0
 uritemplate==4.2.0
 cryptography==51.0.1
+nepali-datetime==1.0.8.5

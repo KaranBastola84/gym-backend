@@ -4,13 +4,21 @@ from rest_framework import serializers
 from members.models import Member
 
 from . import selectors
-from .models import Attendance, Group, GroupMember, MemberCredential, StaffAttendance
+from .models import Attendance, Group, GroupMember, Holiday, MemberCredential, StaffAttendance
 
 
 class AttendanceSerializer(serializers.ModelSerializer):
     member_name = serializers.CharField(source="member.full_name", read_only=True)
     member_code = serializers.CharField(source="member.member_code", read_only=True)
     recorded_by_username = serializers.CharField(source="recorded_by.username", read_only=True)
+    date_bs = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_date_bs(self, obj):
+        from core.bs_date import ad_to_bs
+
+        converted = ad_to_bs(obj.date)
+        return converted["bs"] if converted else None
 
     class Meta:
         model = Attendance
@@ -20,6 +28,7 @@ class AttendanceSerializer(serializers.ModelSerializer):
             "member_name",
             "member_code",
             "date",
+            "date_bs",
             "check_in_at",
             "check_out_at",
             "method",
@@ -68,10 +77,22 @@ class CheckInSerializer(serializers.Serializer):
         return attrs
 
 
+class CheckInGreetingSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    message = serializers.CharField()
+
+
+class CheckInBadgeSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+
+
 class CheckInResponseSerializer(serializers.Serializer):
     attendance = AttendanceSerializer()
     already_checked_in = serializers.BooleanField()
     warnings = CheckInWarningSerializer(many=True)
+    greetings = CheckInGreetingSerializer(many=True, required=False, default=list)
+    badges_earned = CheckInBadgeSerializer(many=True, required=False, default=list)
 
 
 class StaffAttendanceSerializer(serializers.ModelSerializer):
@@ -239,3 +260,44 @@ class DeviceScanSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=MemberCredential.Kind.choices)
     code = serializers.CharField(max_length=500)
     override_reason = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+
+class HolidaySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Holiday
+        fields = ["id", "date", "name", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+    def validate_name(self, value):
+        name = value.strip()
+        if len(name) < 2:
+            raise serializers.ValidationError("Enter the holiday name.")
+        return name
+
+
+class StreakBadgeSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    awarded_at = serializers.DateTimeField()
+
+
+class StreakSerializer(serializers.Serializer):
+    current_streak = serializers.IntegerField()
+    longest_streak = serializers.IntegerField()
+    total_visits = serializers.IntegerField()
+    rest_days = serializers.IntegerField()
+    badges = StreakBadgeSerializer(many=True)
+    greetings = CheckInGreetingSerializer(many=True)
+
+
+class LeaderboardRowSerializer(serializers.Serializer):
+    rank = serializers.IntegerField()
+    member = serializers.IntegerField()
+    member_code = serializers.CharField()
+    member_name = serializers.CharField()
+    visits = serializers.IntegerField()
+
+
+class LeaderboardSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    rows = LeaderboardRowSerializer(many=True)

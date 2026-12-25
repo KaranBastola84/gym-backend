@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -10,7 +11,15 @@ from members.models import Member
 from memberships.selectors import get_member_membership_status
 from payments.selectors import get_member_balance
 
-from .models import Attendance, Group, GroupMember, MemberCredential, StaffAttendance
+from .models import (
+    Attendance,
+    Badge,
+    Group,
+    GroupMember,
+    Holiday,
+    MemberCredential,
+    StaffAttendance,
+)
 
 ZERO = Decimal("0.00")
 
@@ -90,6 +99,7 @@ def check_in_member(*, member, user, method=Attendance.Method.MANUAL, override_r
             recorded_by=user,
             override_reason=override_reason,
         )
+    award_badges_for_member(member=member)
     return attendance, True, warnings
 
 
@@ -351,3 +361,153 @@ def device_check_in(*, kind, code, user, override_reason=""):
         method=kind,
         override_reason=override_reason,
     )
+
+
+MILESTONES = ((10, "10 visits"), (50, "50 visits"), (100, "100 visits"))
+
+
+def award_badges_for_member(*, member):
+    """Give visit milestone badges when the member reaches them (FR-75)."""
+    total = Attendance.all_objects.filter(tenant=member.tenant, member=member).count()
+    earned = []
+    for milestone, label in MILESTONES:
+        if total >= milestone:
+            badge, created = Badge.all_objects.get_or_create(
+                tenant=member.tenant,
+                member=member,
+                code=f"visits_{milestone}",
+                defaults={"label": label},
+            )
+            if created:
+                earned.append(badge)
+    return earned
+
+
+def member_badges(*, member):
+    return Badge.all_objects.filter(tenant=member.tenant, member=member).order_by("id")
+
+
+def _member_memberships(*, member):
+    from memberships.models import Membership
+
+    return Membership.all_objects.filter(tenant=member.tenant, member=member)
+
+
+def member_frozen_dates(*, member):
+    """All dates inside any frozen period of the member's memberships."""
+    days = set()
+    for membership in _member_memberships(member=member):
+        if membership.frozen_from and membership.frozen_until:
+            day = membership.frozen_from
+            while day <= membership.frozen_until:
+                days.add(day)
+                day += timedelta(days=1)
+    return days
+
+
+def holiday_dates(*, tenant):
+    return set(
+        Holiday.all_objects.filter(tenant=tenant).values_list("date", flat=True)
+    )
+
+
+def compute_streaks(*, member, today, rest_days):
+    """Current and longest visit streaks (FR-74, streak rules).
+
+    Rest days, holidays and frozen days do not count as visits and do not break
+    a streak. A gap longer than the allowed rest days breaks the streak.
+    """
+    visit_dates = sorted(
+        set(
+            Attendance.all_objects.filter(tenant=member.tenant, member=member).values_list(
+                "date", flat=True
+            )
+        )
+    )
+    if not visit_dates:
+        return {"current_streak": 0, "longest_streak": 0, "total_visits": 0}
+    special = holiday_dates(tenant=member.tenant) | member_frozen_dates(member=member)
+    visits = set(visit_dates)
+
+    current = 0
+    rest = 0
+    day = today
+    earliest = visit_dates[0] - timedelta(days=rest_days + 1)
+    # Do not walk back further than the earliest visit plus allowed rest days.
+    while day >= earliest:
+        if day in visits:
+            current += 1
+            rest = 0
+        elif day in special:
+            pass
+        else:
+            rest += 1
+            if rest > rest_days:
+                break
+        day -= timedelta(days=1)
+
+    longest = 0
+    streak = 0
+    previous = None
+    for visit in visit_dates:
+        if previous is None:
+            streak = 1
+        else:
+            missed = 0
+            day = previous + timedelta(days=1)
+            while day < visit:
+                if day not in special:
+                    missed += 1
+                day += timedelta(days=1)
+            if missed <= rest_days:
+                streak += 1
+            else:
+                streak = 1
+        longest = max(longest, streak)
+        previous = visit
+    return {
+        "current_streak": current,
+        "longest_streak": longest,
+        "total_visits": len(visit_dates),
+    }
+
+
+def check_in_greetings(*, member, today):
+    """Birthday and membership anniversary greetings shown at check-in (FR-77)."""
+    greetings = []
+    if (
+        member.date_of_birth
+        and member.date_of_birth.month == today.month
+        and member.date_of_birth.day == today.day
+    ):
+        greetings.append(
+            {"code": "birthday", "message": f"Happy birthday, {member.full_name}!"}
+        )
+    anniversary = _member_memberships(member=member).filter(
+        start_date__month=today.month, start_date__day=today.day, start_date__lt=today
+    )
+    if anniversary.exists():
+        years = today.year - anniversary.order_by("start_date").first().start_date.year
+        greetings.append(
+            {
+                "code": "anniversary",
+                "message": f"{member.full_name} has been a member for {years} year(s)!",
+            }
+        )
+    return greetings
+
+
+def member_streak_summary(*, member, today=None, rest_days=None):
+    from gym_settings.services import get_settings
+
+    today = today or timezone.localdate()
+    if rest_days is None:
+        rest_days = get_settings(tenant=member.tenant).rest_days
+    summary = compute_streaks(member=member, today=today, rest_days=rest_days)
+    summary["rest_days"] = rest_days
+    summary["badges"] = [
+        {"code": badge.code, "label": badge.label, "awarded_at": badge.awarded_at}
+        for badge in member_badges(member=member)
+    ]
+    summary["greetings"] = check_in_greetings(member=member, today=today)
+    return summary

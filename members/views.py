@@ -7,6 +7,8 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from attendance.serializers import StreakSerializer
+from attendance.services import member_streak_summary
 from core.exceptions import DomainError
 from trainers.services import assign_trainer
 
@@ -70,7 +72,7 @@ class MemberViewSet(
 
     def get_queryset(self):
         status_filter = self.request.query_params.get("status", "active")
-        if self.action in ("retrieve", "profile", "photo", "assign_trainer"):
+        if self.action in ("retrieve", "profile", "photo", "assign_trainer", "streak"):
             status_filter = "all"
         if status_filter not in selectors.STATUS_CHOICES:
             status_filter = "active"
@@ -165,3 +167,18 @@ class MemberViewSet(
         member = assign_trainer(member=member, trainer=trainer, user=request.user)
         member = self.get_queryset().get(pk=member.pk)
         return Response(MemberDetailSerializer(member).data)
+
+
+    @extend_schema(
+        summary="Get a member's streak, badges and greetings",
+        description=(
+            "Current and longest visit streak, milestone badges and today's greetings "
+            "(FR-74, FR-75, FR-77)."
+        ),
+        responses=StreakSerializer,
+    )
+    @action(detail=True, methods=["get"])
+    def streak(self, request, pk=None):
+        member = self.get_object()
+        summary = member_streak_summary(member=member)
+        return Response(StreakSerializer(summary).data)
