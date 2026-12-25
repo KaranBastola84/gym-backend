@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "trainers.apps.TrainersConfig",
     "equipment.apps.EquipmentConfig",
     "enquiries.apps.EnquiriesConfig",
+    "landing.apps.LandingConfig",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
@@ -108,6 +109,7 @@ REST_FRAMEWORK = {
         "anon": "60/minute",
         "user": "600/minute",
         "login": "10/minute",
+        "enquiry": "5/hour",
     },
 }
 

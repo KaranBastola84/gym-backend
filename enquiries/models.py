@@ -23,6 +23,8 @@ class Enquiry(TenantScopedModel):
     follow_up_date = models.DateField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
         related_name="enquiries_created",
         editable=False,
