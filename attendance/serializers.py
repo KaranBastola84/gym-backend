@@ -1,7 +1,10 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from members.models import Member
+
 from . import selectors
-from .models import Attendance
+from .models import Attendance, Group, GroupMember, StaffAttendance
 
 
 class AttendanceSerializer(serializers.ModelSerializer):
@@ -69,3 +72,132 @@ class CheckInResponseSerializer(serializers.Serializer):
     attendance = AttendanceSerializer()
     already_checked_in = serializers.BooleanField()
     warnings = CheckInWarningSerializer(many=True)
+
+
+class StaffAttendanceSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    name = serializers.SerializerMethodField()
+    recorded_by_username = serializers.CharField(source="recorded_by.username", read_only=True)
+
+    @extend_schema_field(serializers.CharField)
+    def get_name(self, obj):
+        full = f"{obj.user.first_name} {obj.user.last_name}".strip()
+        return full or obj.user.username
+
+    class Meta:
+        model = StaffAttendance
+        fields = [
+            "id",
+            "user",
+            "username",
+            "name",
+            "date",
+            "check_in_at",
+            "check_out_at",
+            "note",
+            "recorded_by",
+            "recorded_by_username",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class StaffAttendanceCreateSerializer(serializers.Serializer):
+    user = serializers.IntegerField(required=False)
+    note = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
+class StaffAttendanceCheckInResponseSerializer(serializers.Serializer):
+    attendance = StaffAttendanceSerializer()
+    already_checked_in = serializers.BooleanField()
+
+
+class GroupMemberSerializer(serializers.ModelSerializer):
+    member_name = serializers.CharField(source="member.full_name", read_only=True)
+    member_code = serializers.CharField(source="member.member_code", read_only=True)
+    phone = serializers.CharField(source="member.phone", read_only=True)
+
+    class Meta:
+        model = GroupMember
+        fields = ["id", "member", "member_code", "member_name", "phone", "created_at"]
+        read_only_fields = fields
+
+
+class GroupSerializer(serializers.ModelSerializer):
+    member_count = serializers.SerializerMethodField()
+    members = serializers.SerializerMethodField()
+
+    def _members(self, obj):
+        return (
+            GroupMember.all_objects.filter(tenant=obj.tenant, group=obj)
+            .select_related("member")
+            .order_by("member__full_name", "id")
+        )
+
+    @extend_schema_field(serializers.IntegerField)
+    def get_member_count(self, obj):
+        return self._members(obj).count()
+
+    @extend_schema_field(GroupMemberSerializer(many=True))
+    def get_members(self, obj):
+        return GroupMemberSerializer(self._members(obj), many=True).data
+
+    class Meta:
+        model = Group
+        fields = [
+            "id",
+            "name",
+            "description",
+            "is_active",
+            "member_count",
+            "members",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class GroupCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class GroupUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120, required=False)
+    description = serializers.CharField(required=False, allow_blank=True)
+    is_active = serializers.BooleanField(required=False)
+
+
+class GroupMemberAddSerializer(serializers.Serializer):
+    member = serializers.PrimaryKeyRelatedField(queryset=Member.all_objects.all())
+
+    def validate_member(self, value):
+        request = self.context.get("request")
+        if request is not None and value.tenant_id != request.user.tenant_id:
+            raise serializers.ValidationError("Invalid pk - object does not exist.")
+        return value
+
+
+class GroupCheckInSerializer(serializers.Serializer):
+    override_reason = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    method = serializers.ChoiceField(
+        choices=Attendance.Method.choices, required=False, default=Attendance.Method.MANUAL
+    )
+
+
+class GroupCheckInResultSerializer(serializers.Serializer):
+    member = serializers.IntegerField()
+    member_code = serializers.CharField()
+    member_name = serializers.CharField()
+    status = serializers.CharField()
+    message = serializers.CharField()
+    warnings = CheckInWarningSerializer(many=True)
+
+
+class GroupCheckInResponseSerializer(serializers.Serializer):
+    group = serializers.IntegerField()
+    group_name = serializers.CharField()
+    checked_in = serializers.IntegerField()
+    already_checked_in = serializers.IntegerField()
+    skipped = serializers.IntegerField()
+    results = GroupCheckInResultSerializer(many=True)

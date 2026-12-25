@@ -3,7 +3,7 @@ from django.db.models import Q
 from core.exceptions import DomainError
 from members.models import Member
 
-from .models import Attendance
+from .models import Attendance, Group, GroupMember, StaffAttendance
 
 
 def resolve_member(*, tenant, member_id=None, member_code=None, phone=None, name=None) -> Member:
@@ -82,3 +82,33 @@ def count_check_ins(*, tenant, date_from=None, date_to=None):
     if date_to:
         queryset = queryset.filter(date__lte=date_to)
     return queryset.count()
+
+
+def list_staff_attendance(*, tenant, user_id=None, date=None, date_from=None, date_to=None):
+    queryset = StaffAttendance.all_objects.filter(tenant=tenant).select_related(
+        "user", "recorded_by"
+    )
+    if user_id:
+        queryset = queryset.filter(user_id=user_id)
+    if date:
+        queryset = queryset.filter(date=date)
+    if date_from:
+        queryset = queryset.filter(date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(date__lte=date_to)
+    return queryset.order_by("-date", "-check_in_at", "-id")
+
+
+def list_groups(*, tenant, active_only=False):
+    queryset = Group.all_objects.filter(tenant=tenant).prefetch_related("members")
+    if active_only:
+        queryset = queryset.filter(is_active=True)
+    return queryset.order_by("name", "id")
+
+
+def list_group_members(*, tenant, group):
+    return (
+        GroupMember.all_objects.filter(tenant=tenant, group=group)
+        .select_related("member")
+        .order_by("member__full_name", "id")
+    )

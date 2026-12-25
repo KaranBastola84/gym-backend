@@ -10,7 +10,7 @@ from members.models import Member
 from memberships.selectors import get_member_membership_status
 from payments.selectors import get_member_balance
 
-from .models import Attendance
+from .models import Attendance, Group, GroupMember, StaffAttendance
 
 ZERO = Decimal("0.00")
 
@@ -102,3 +102,141 @@ def check_out_member(*, attendance, user, now=None):
             attendance.check_out_at = now or timezone.now()
             attendance.save(update_fields=["check_out_at", "updated_at"])
     return attendance
+
+
+def _require_active_tenant_user(*, tenant, target):
+    if target.tenant_id != tenant.id or not target.is_active:
+        raise DomainError("This staff account is not active in your gym.", code="staff_not_found")
+    return target
+
+
+def staff_check_in(*, actor, target=None, note="", now=None):
+    """Record a staff check-in once per day (FR-29)."""
+    from accounts.models import User
+
+    tenant = require_tenant(actor)
+    target = target or actor
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    with transaction.atomic():
+        if target.pk == actor.pk:
+            _require_active_tenant_user(tenant=tenant, target=target)
+        else:
+            locked = User.objects.select_for_update().get(pk=target.pk)
+            _require_active_tenant_user(tenant=tenant, target=locked)
+        existing = StaffAttendance.all_objects.filter(
+            tenant=tenant, user=target, date=today
+        ).first()
+        if existing is not None:
+            return existing, False
+        record = StaffAttendance.all_objects.create(
+            tenant=tenant,
+            user=target,
+            date=today,
+            check_in_at=now,
+            note=note.strip(),
+            recorded_by=actor,
+        )
+    return record, True
+
+
+def staff_check_out(*, record, actor, now=None):
+    """Set the staff check-out time once (FR-29)."""
+    tenant = require_tenant(actor)
+    with transaction.atomic():
+        record = StaffAttendance.all_objects.select_for_update().get(pk=record.pk, tenant=tenant)
+        if record.check_out_at is None:
+            record.check_out_at = now or timezone.now()
+            record.save(update_fields=["check_out_at", "updated_at"])
+    return record
+
+
+def create_group(*, data, user):
+    tenant = require_tenant(user)
+    name = data["name"].strip()
+    if len(name) < 2:
+        raise DomainError("Enter a group name of at least 2 characters.", code="group_name")
+    with transaction.atomic():
+        if Group.all_objects.filter(tenant=tenant, name__iexact=name).exists():
+            raise DomainError("A group with this name already exists.", code="group_exists")
+        group = Group.all_objects.create(
+            tenant=tenant,
+            name=name,
+            description=data.get("description", "").strip(),
+            created_by=user,
+        )
+    return group
+
+
+def update_group(*, group, data):
+    if "name" in data:
+        name = data["name"].strip()
+        if len(name) < 2:
+            raise DomainError("Enter a group name of at least 2 characters.", code="group_name")
+        duplicate = Group.all_objects.filter(tenant=group.tenant, name__iexact=name).exclude(
+            pk=group.pk
+        )
+        if duplicate.exists():
+            raise DomainError("A group with this name already exists.", code="group_exists")
+        group.name = name
+    if "description" in data:
+        group.description = data["description"].strip()
+    if "is_active" in data:
+        group.is_active = bool(data["is_active"])
+    group.save()
+    return group
+
+
+def add_group_member(*, group, member):
+    if group.tenant_id != member.tenant_id:
+        raise DomainError("Member not found.", code="member_not_found")
+    if member.archived_at is not None:
+        raise DomainError("An archived member cannot join a group.", code="member_archived")
+    if not group.is_active:
+        raise DomainError("This group is inactive.", code="group_inactive")
+    record, _ = GroupMember.all_objects.get_or_create(
+        tenant=group.tenant, group=group, member=member
+    )
+    return record
+
+
+def remove_group_member(*, group, member):
+    GroupMember.all_objects.filter(tenant=group.tenant, group=group, member=member).delete()
+
+
+def group_check_in(*, group, user, override_reason="", method=Attendance.Method.MANUAL):
+    """Check in several group members at once (FR-68); one visit per member per day."""
+    tenant = require_tenant(user)
+    if not group.is_active:
+        raise DomainError("This group is inactive.", code="group_inactive")
+    results = []
+    members = (
+        GroupMember.all_objects.filter(tenant=tenant, group=group)
+        .select_related("member")
+        .order_by("id")
+    )
+    for row in members:
+        member = row.member
+        entry = {
+            "member": member.id,
+            "member_code": member.member_code,
+            "member_name": member.full_name,
+        }
+        try:
+            _, created, warnings = check_in_member(
+                member=member,
+                user=user,
+                method=method,
+                override_reason=override_reason,
+            )
+        except DomainError as exc:
+            entry.update({"status": "skipped", "message": exc.message, "warnings": []})
+        else:
+            if created:
+                entry["status"] = "checked_in"
+            else:
+                entry["status"] = "already_checked_in"
+            entry["message"] = ""
+            entry["warnings"] = warnings
+        results.append(entry)
+    return results

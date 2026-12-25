@@ -72,3 +72,58 @@ class DailyClosingSerializer(serializers.Serializer):
     difference = serializers.DecimalField(
         max_digits=12, decimal_places=2, allow_null=True, required=False
     )
+
+
+class DueRowSerializer(serializers.Serializer):
+    member = serializers.IntegerField()
+    member_code = serializers.CharField()
+    member_name = serializers.CharField()
+    phone = serializers.CharField()
+    balance = serializers.DecimalField(max_digits=12, decimal_places=2)
+
+
+class ActionMembershipRowSerializer(serializers.Serializer):
+    membership = serializers.IntegerField()
+    member = serializers.IntegerField()
+    member_code = serializers.CharField()
+    member_name = serializers.CharField()
+    phone = serializers.CharField()
+    plan_name = serializers.CharField()
+    expiry_date = serializers.DateField()
+    days_left = serializers.IntegerField(required=False)
+    grace_days_left = serializers.IntegerField(required=False)
+
+
+class ActionListSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    dues = DueRowSerializer(many=True)
+    expiring = ActionMembershipRowSerializer(many=True)
+    in_grace = ActionMembershipRowSerializer(many=True)
+
+
+class InactiveMemberRowSerializer(serializers.Serializer):
+    member = serializers.IntegerField()
+    member_code = serializers.CharField()
+    member_name = serializers.CharField()
+    phone = serializers.CharField()
+    last_visit = serializers.DateField(allow_null=True)
+    days_since = serializers.IntegerField(allow_null=True)
+
+
+class InactiveMembersSerializer(serializers.Serializer):
+    days = serializers.IntegerField()
+    date = serializers.DateField()
+    members = InactiveMemberRowSerializer(many=True)
+
+
+class UnusualActivityAlertSerializer(serializers.Serializer):
+    type = serializers.CharField()
+    severity = serializers.CharField()
+    identifier = serializers.CharField()
+    count = serializers.IntegerField()
+    message = serializers.CharField()
+
+
+class UnusualActivitySerializer(serializers.Serializer):
+    generated_at = serializers.DateTimeField()
+    alerts = UnusualActivityAlertSerializer(many=True)

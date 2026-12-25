@@ -1,14 +1,30 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from core.exceptions import DomainError
 from core.query_params import date_range_params, parse_date_param, parse_int_param
+from members.models import Member
 
 from . import selectors, services
 from .models import Attendance
-from .serializers import AttendanceSerializer, CheckInResponseSerializer, CheckInSerializer
+from .serializers import (
+    AttendanceSerializer,
+    CheckInResponseSerializer,
+    CheckInSerializer,
+    GroupCheckInResponseSerializer,
+    GroupCheckInSerializer,
+    GroupCreateSerializer,
+    GroupMemberAddSerializer,
+    GroupSerializer,
+    GroupUpdateSerializer,
+    StaffAttendanceCheckInResponseSerializer,
+    StaffAttendanceCreateSerializer,
+    StaffAttendanceSerializer,
+)
 
 ATTENDANCE_Parameters = [
     OpenApiParameter("member", int, description="Only visits of this member id."),
@@ -96,3 +112,164 @@ class AttendanceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
     def check_out(self, request, pk=None):
         attendance = services.check_out_member(attendance=self.get_object(), user=request.user)
         return Response(AttendanceSerializer(attendance).data)
+
+
+@extend_schema(tags=["Attendance"])
+class StaffAttendanceViewSet(
+    mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
+):
+    """Staff check-in and check-out records (FR-29). Staff and admins."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = StaffAttendanceSerializer
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        params = self.request.query_params
+        date_from, date_to = date_range_params(params)
+        return selectors.list_staff_attendance(
+            tenant=getattr(self.request.user, "tenant", None),
+            user_id=parse_int_param(params.get("user"), "user"),
+            date=parse_date_param(params.get("date"), "date"),
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+    @extend_schema(
+        summary="Record a staff check-in",
+        request=StaffAttendanceCreateSerializer,
+        responses={201: StaffAttendanceCheckInResponseSerializer},
+    )
+    def create(self, request):
+        serializer = StaffAttendanceCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        target = request.user
+        if data.get("user") and data["user"] != request.user.id:
+            if not request.user.is_admin:
+                raise PermissionDenied("Only admins can check in another staff member.")
+            from accounts.models import User
+
+            target = (
+                User.objects.filter(pk=data["user"], tenant=request.user.tenant).first()
+            )
+            if target is None:
+                raise DomainError("Staff member not found.", code="staff_not_found")
+        record, created = services.staff_check_in(
+            actor=request.user, target=target, note=data.get("note", "")
+        )
+        body = {"attendance": record, "already_checked_in": not created}
+        return Response(
+            StaffAttendanceCheckInResponseSerializer(body).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        summary="Record a staff check-out",
+        request=None,
+        responses=StaffAttendanceSerializer,
+    )
+    @action(detail=True, methods=["post"], url_path="check-out")
+    def check_out(self, request, pk=None):
+        record = services.staff_check_out(record=self.get_object(), actor=request.user)
+        return Response(StaffAttendanceSerializer(record).data)
+
+
+@extend_schema(tags=["Attendance"])
+class GroupViewSet(viewsets.GenericViewSet):
+    """Member groups and group check-in (FR-67, FR-68). Staff and admins."""
+
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        tenant = getattr(self.request.user, "tenant", None)
+        active_only = self.request.query_params.get("active") == "1"
+        return selectors.list_groups(tenant=tenant, active_only=active_only)
+
+    def get_serializer_class(self):
+        return GroupSerializer
+
+    @extend_schema(summary="List groups", responses=GroupSerializer(many=True))
+    def list(self, request):
+        page = self.paginate_queryset(self.get_queryset())
+        serializer = GroupSerializer(page, many=True)
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
+
+    @extend_schema(summary="Create a group", request=GroupCreateSerializer)
+    def create(self, request):
+        serializer = GroupCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        group = services.create_group(data=serializer.validated_data, user=request.user)
+        return Response(GroupSerializer(group).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(summary="Get one group", responses=GroupSerializer)
+    def retrieve(self, request, pk=None):
+        return Response(GroupSerializer(self.get_object()).data)
+
+    @extend_schema(summary="Edit a group", request=GroupUpdateSerializer)
+    def partial_update(self, request, pk=None):
+        serializer = GroupUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        group = services.update_group(group=self.get_object(), data=serializer.validated_data)
+        return Response(GroupSerializer(group).data)
+
+    @extend_schema(
+        summary="Add a member to a group",
+        request=GroupMemberAddSerializer,
+        responses={201: GroupSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="members")
+    def add_member(self, request, pk=None):
+        group = self.get_object()
+        serializer = GroupMemberAddSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        services.add_group_member(group=group, member=serializer.validated_data["member"])
+        return Response(GroupSerializer(group).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        summary="Remove a member from a group",
+        responses={200: GroupSerializer},
+    )
+    @action(detail=True, methods=["delete"], url_path=r"members/(?P<member_id>\d+)")
+    def remove_member(self, request, pk=None, member_id=None):
+        group = self.get_object()
+        member = Member.all_objects.filter(
+            pk=member_id, tenant=group.tenant
+        ).first()
+        if member is None:
+            raise DomainError("Member not found in this group.", code="group_member_not_found")
+        services.remove_group_member(group=group, member=member)
+        return Response(GroupSerializer(group).data)
+
+    @extend_schema(
+        summary="Check in all members of a group",
+        description="One visit per member per day. Each member result is returned (FR-68).",
+        request=GroupCheckInSerializer,
+        responses=GroupCheckInResponseSerializer,
+    )
+    @action(detail=True, methods=["post"], url_path="check-in")
+    def check_in(self, request, pk=None):
+        group = self.get_object()
+        serializer = GroupCheckInSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        results = services.group_check_in(
+            group=group,
+            user=request.user,
+            override_reason=data.get("override_reason", ""),
+            method=data.get("method", Attendance.Method.MANUAL),
+        )
+        body = {
+            "group": group.id,
+            "group_name": group.name,
+            "checked_in": sum(1 for row in results if row["status"] == "checked_in"),
+            "already_checked_in": sum(
+                1 for row in results if row["status"] == "already_checked_in"
+            ),
+            "skipped": sum(1 for row in results if row["status"] == "skipped"),
+            "results": results,
+        }
+        return Response(GroupCheckInResponseSerializer(body).data)

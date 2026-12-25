@@ -16,10 +16,13 @@ from core.tenancy import require_tenant
 
 from . import selectors
 from .serializers import (
+    ActionListSerializer,
     DailyClosingSerializer,
     DashboardSerializer,
+    InactiveMembersSerializer,
     ReportSummarySerializer,
     StaffActivitySerializer,
+    UnusualActivitySerializer,
 )
 
 REPORT_Parameters = [
@@ -194,3 +197,56 @@ class DailyClosingView(APIView):
             tenant=require_tenant(request.user), date=date, counted_cash=counted
         )
         return Response(DailyClosingSerializer(data).data)
+
+
+@extend_schema(tags=["Reports"])
+class ActionListView(APIView):
+    """Daily action list: dues, expiring memberships and members in grace (FR-70)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(summary="Get daily action list", responses=ActionListSerializer)
+    def get(self, request):
+        data = selectors.get_action_list(tenant=require_tenant(request.user))
+        return Response(ActionListSerializer(data).data)
+
+
+@extend_schema(tags=["Reports"])
+class InactiveMembersView(APIView):
+    """Active paying members with no visit in the last days (FR-69)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="List inactive paying members",
+        parameters=[
+            OpenApiParameter(
+                "days",
+                int,
+                description="Days without a visit. Defaults to the gym setting.",
+            )
+        ],
+        responses=InactiveMembersSerializer,
+    )
+    def get(self, request):
+        from core.query_params import parse_int_param
+        from gym_settings.services import get_settings
+
+        tenant = require_tenant(request.user)
+        days = parse_int_param(request.query_params.get("days"), "days")
+        if days is None:
+            days = get_settings(tenant=tenant).inactive_days
+        data = selectors.get_inactive_members(tenant=tenant, days=days)
+        return Response(InactiveMembersSerializer(data).data)
+
+
+@extend_schema(tags=["Reports"])
+class UnusualActivityView(APIView):
+    """Alerts for repeated failed logins and many voided payments (FR-50). Admins only."""
+
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    @extend_schema(summary="Get unusual activity alerts", responses=UnusualActivitySerializer)
+    def get(self, request):
+        data = selectors.get_unusual_activity(tenant=require_tenant(request.user))
+        return Response(UnusualActivitySerializer(data).data)
