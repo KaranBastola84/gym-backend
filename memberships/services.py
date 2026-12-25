@@ -13,6 +13,7 @@ from members.models import Member
 from payments.models import Invoice
 from payments.selectors import get_member_balance, get_membership_invoice
 from payments.services import create_membership_invoice
+from plans.selectors import get_active_offer
 
 from .models import Membership
 
@@ -63,7 +64,9 @@ def assign_membership(
                 "This member already has an active membership.",
                 code="active_membership_exists",
             )
-        expiry_date = start_date + timedelta(days=plan.duration_days - 1)
+        offer = get_active_offer(tenant=tenant, plan=plan)
+        bonus_days = offer.bonus_days if offer else 0
+        expiry_date = start_date + timedelta(days=plan.duration_days - 1 + bonus_days)
         membership = Membership.all_objects.create(
             tenant=tenant,
             member=member,
@@ -81,6 +84,7 @@ def assign_membership(
             discount_percent=discount_percent,
             discount_amount=discount_amount,
             discount_reason=discount_reason,
+            offer=offer,
         )
         record_audit(
             actor=user,
@@ -139,7 +143,9 @@ def renew_membership(
                 "This member already has a membership for that period.",
                 code="membership_overlap",
             )
-        new_expiry = new_start + timedelta(days=plan.duration_days - 1)
+        offer = get_active_offer(tenant=tenant, plan=plan)
+        bonus_days = offer.bonus_days if offer else 0
+        new_expiry = new_start + timedelta(days=plan.duration_days - 1 + bonus_days)
         new_membership = Membership.all_objects.create(
             tenant=tenant,
             member=member,
@@ -157,6 +163,7 @@ def renew_membership(
             discount_percent=discount_percent,
             discount_amount=discount_amount,
             discount_reason=discount_reason,
+            offer=offer,
         )
         record_audit(
             actor=user,
@@ -224,7 +231,9 @@ def upgrade_membership(
         membership.cancel_reason = f"Upgraded to {plan.name}"
         membership.save(update_fields=["status", "cancelled_at", "cancel_reason", "updated_at"])
 
-        new_expiry = today + timedelta(days=plan.duration_days - 1)
+        offer = get_active_offer(tenant=tenant, plan=plan)
+        bonus_days = offer.bonus_days if offer else 0
+        new_expiry = today + timedelta(days=plan.duration_days - 1 + bonus_days)
         new_membership = Membership.all_objects.create(
             tenant=tenant,
             member=member,
@@ -243,6 +252,7 @@ def upgrade_membership(
             discount_percent=discount_percent,
             discount_amount=discount_amount,
             discount_reason=discount_reason,
+            offer=offer,
         )
         record_audit(
             actor=user,

@@ -63,10 +63,23 @@ def create_membership_invoice(
     discount_percent=ZERO,
     discount_amount=ZERO,
     discount_reason="",
+    offer=None,
 ):
-    """Create the invoice for a new, renewed or upgraded membership (FR-18, FR-22)."""
+    """Create the invoice for a new, renewed or upgraded membership (FR-18, FR-22, FR-90)."""
     admission_fee = plan.admission_fee if invoice_type == Invoice.Type.NEW else ZERO
-    gross = plan.price + admission_fee
+    regular_price = plan.price + admission_fee
+    plan_price = plan.price
+    if offer is not None:
+        from plans.selectors import calculate_offer_price
+
+        if discount_percent or discount_amount:
+            raise DomainError(
+                "Extra discounts are not allowed on an offer price.", code="offer_no_discount"
+            )
+        plan_price, admission_fee, _ = calculate_offer_price(
+            plan=plan, offer=offer, admission_fee=admission_fee
+        )
+    gross = plan_price + admission_fee
     credit = min(credit_amount, gross)
     payable = gross - credit
     discount_amount, discount_percent = _calculate_discount(
@@ -85,13 +98,17 @@ def create_membership_invoice(
             membership=membership,
             invoice_type=invoice_type,
             plan_name=plan.name,
-            plan_price=plan.price,
+            plan_price=plan_price,
             admission_fee=admission_fee,
             credit_amount=credit,
             discount_percent=discount_percent,
             discount_amount=discount_amount,
             discount_reason=discount_reason.strip(),
             discount_approved_by=user if discount_amount > 0 else None,
+            offer=offer,
+            offer_name=offer.occasion_name if offer else "",
+            regular_price=regular_price,
+            final_price=total,
             total=total,
             created_by=user,
         )

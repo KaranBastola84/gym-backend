@@ -10,7 +10,7 @@ from members.models import Member
 from memberships.selectors import get_member_membership_status
 from payments.selectors import get_member_balance
 
-from .models import Attendance, Group, GroupMember, StaffAttendance
+from .models import Attendance, Group, GroupMember, MemberCredential, StaffAttendance
 
 ZERO = Decimal("0.00")
 
@@ -240,3 +240,114 @@ def group_check_in(*, group, user, override_reason="", method=Attendance.Method.
             entry["warnings"] = warnings
         results.append(entry)
     return results
+
+
+def enrol_credential(*, member, kind, code, user, label="", consent_given=False, template=""):
+    """Enrol or replace a fingerprint or card; consent is required (FR-57, FR-58)."""
+    from core.crypto import encrypt_text, hash_credential_code
+
+    tenant = require_tenant(user)
+    if member.tenant_id != tenant.id:
+        raise DomainError("Member not found.", code="member_not_found")
+    if member.archived_at is not None:
+        raise DomainError("An archived member cannot enrol a credential.", code="member_archived")
+    if kind not in MemberCredential.Kind.values:
+        raise DomainError("Choose fingerprint or card.", code="credential_kind")
+    if not consent_given:
+        raise DomainError(
+            "Record the member's consent before storing a credential.",
+            code="consent_required",
+        )
+    code = (code or "").strip()
+    if len(code) < 3:
+        raise DomainError("Enter the card code or fingerprint template.", code="credential_code")
+    code_hash = hash_credential_code(code)
+    with transaction.atomic():
+        in_use = (
+            MemberCredential.all_objects.filter(
+                tenant=tenant, kind=kind, code_hash=code_hash, is_active=True
+            )
+            .exclude(member=member)
+            .exists()
+        )
+        if in_use:
+            raise DomainError(
+                "This credential is already enrolled to another member.",
+                code="credential_in_use",
+            )
+        MemberCredential.all_objects.filter(
+            tenant=tenant, member=member, kind=kind, is_active=True
+        ).update(is_active=False)
+        credential = MemberCredential.all_objects.create(
+            tenant=tenant,
+            member=member,
+            kind=kind,
+            label=label.strip(),
+            code_hash=code_hash,
+            template_encrypted=encrypt_text(template or code),
+            consent_given=True,
+            enrolled_by=user,
+        )
+    from audit.models import AuditLog
+    from audit.services import record_audit
+
+    record_audit(
+        actor=user,
+        action=AuditLog.Action.UPDATE,
+        entity_type=AuditLog.Entity.MEMBER,
+        entity_id=member.id,
+        summary=f"Enrolled {kind} for {member.member_code}",
+        new_values={"kind": kind, "credential": credential.id},
+    )
+    return credential
+
+
+def remove_credential(*, credential, user):
+    tenant = require_tenant(user)
+    with transaction.atomic():
+        credential = MemberCredential.all_objects.select_for_update().get(
+            pk=credential.pk, tenant=tenant
+        )
+        if credential.is_active:
+            credential.is_active = False
+            credential.save(update_fields=["is_active", "updated_at"])
+            from audit.models import AuditLog
+            from audit.services import record_audit
+
+            record_audit(
+                actor=user,
+                action=AuditLog.Action.UPDATE,
+                entity_type=AuditLog.Entity.MEMBER,
+                entity_id=credential.member_id,
+                summary=f"Removed {credential.kind} credential {credential.id}",
+                old_values={"is_active": True},
+                new_values={"is_active": False},
+            )
+    return credential
+
+
+def device_check_in(*, kind, code, user, override_reason=""):
+    """Check a member in from a fingerprint or card scan (FR-63)."""
+    from core.crypto import hash_credential_code
+
+    tenant = require_tenant(user)
+    if kind not in MemberCredential.Kind.values:
+        raise DomainError("Choose fingerprint or card.", code="credential_kind")
+    code_hash = hash_credential_code(code or "")
+    credential = (
+        MemberCredential.all_objects.filter(
+            tenant=tenant, kind=kind, code_hash=code_hash, is_active=True
+        )
+        .select_related("member")
+        .first()
+    )
+    if credential is None:
+        raise DomainError(
+            "Unknown fingerprint or card.", code="credential_not_found", status_code=404
+        )
+    return check_in_member(
+        member=credential.member,
+        user=user,
+        method=kind,
+        override_reason=override_reason,
+    )

@@ -4,23 +4,27 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from core.exceptions import DomainError
 from core.query_params import date_range_params, parse_date_param, parse_int_param
 from members.models import Member
 
 from . import selectors, services
-from .models import Attendance
+from .models import Attendance, MemberCredential
 from .serializers import (
     AttendanceSerializer,
     CheckInResponseSerializer,
     CheckInSerializer,
+    DeviceScanSerializer,
     GroupCheckInResponseSerializer,
     GroupCheckInSerializer,
     GroupCreateSerializer,
     GroupMemberAddSerializer,
     GroupSerializer,
     GroupUpdateSerializer,
+    MemberCredentialCreateSerializer,
+    MemberCredentialSerializer,
     StaffAttendanceCheckInResponseSerializer,
     StaffAttendanceCreateSerializer,
     StaffAttendanceSerializer,
@@ -273,3 +277,115 @@ class GroupViewSet(viewsets.GenericViewSet):
             "results": results,
         }
         return Response(GroupCheckInResponseSerializer(body).data)
+
+
+@extend_schema(tags=["Attendance"])
+@extend_schema_view(
+    list=extend_schema(
+        summary="List member credentials",
+        parameters=[
+            OpenApiParameter("member", int, description="Only credentials of this member id."),
+            OpenApiParameter("kind", str, enum=list(MemberCredential.Kind.values)),
+        ],
+    ),
+    retrieve=extend_schema(summary="Get one credential (template is never returned)"),
+    create=extend_schema(
+        summary="Enrol or replace a fingerprint or card",
+        description="Consent is required. Stores the template encrypted (FR-57, FR-58).",
+        request=MemberCredentialCreateSerializer,
+        responses={201: MemberCredentialSerializer},
+    ),
+    remove=extend_schema(summary="Remove a credential", request=None),
+)
+class MemberCredentialViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        params = self.request.query_params
+        tenant = getattr(self.request.user, "tenant", None)
+        queryset = MemberCredential.all_objects.filter(tenant=tenant).select_related(
+            "member", "enrolled_by"
+        )
+        if self.action == "retrieve":
+            return queryset
+        member_id = parse_int_param(params.get("member"), "member")
+        if member_id:
+            queryset = queryset.filter(member_id=member_id)
+        if params.get("kind"):
+            queryset = queryset.filter(kind=params.get("kind"))
+        if self.action == "list" and params.get("include_inactive") != "1":
+            queryset = queryset.filter(is_active=True)
+        return queryset.order_by("-created_at", "-id")
+
+    serializer_class = MemberCredentialSerializer
+
+    @extend_schema(
+        request=MemberCredentialCreateSerializer,
+        responses={201: MemberCredentialSerializer},
+    )
+    def create(self, request):
+        serializer = MemberCredentialCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        member = Member.all_objects.filter(
+            pk=data["member"], tenant=request.user.tenant
+        ).first()
+        if member is None:
+            raise DomainError("Member not found.", code="member_not_found")
+        credential = services.enrol_credential(
+            member=member,
+            kind=data["kind"],
+            code=data["code"],
+            user=request.user,
+            label=data.get("label", ""),
+            consent_given=data["consent_given"],
+            template=data.get("template", ""),
+        )
+        return Response(
+            MemberCredentialSerializer(credential).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(request=None, responses=MemberCredentialSerializer)
+    @action(detail=True, methods=["post"])
+    def remove(self, request, pk=None):
+        credential = services.remove_credential(
+            credential=self.get_object(), user=request.user
+        )
+        return Response(MemberCredentialSerializer(credential).data)
+
+
+@extend_schema(tags=["Attendance"])
+class DeviceScanView(APIView):
+    """Automatic check-in when a fingerprint or card is accepted at entry (FR-63)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Check in with a fingerprint or card credential",
+        request=DeviceScanSerializer,
+        responses={200: CheckInResponseSerializer, 201: CheckInResponseSerializer},
+    )
+    def post(self, request):
+        serializer = DeviceScanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        attendance, created, warnings = services.device_check_in(
+            kind=data["kind"],
+            code=data["code"],
+            user=request.user,
+            override_reason=data.get("override_reason", ""),
+        )
+        body = {
+            "attendance": attendance,
+            "already_checked_in": not created,
+            "warnings": warnings,
+        }
+        return Response(
+            CheckInResponseSerializer(body).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )

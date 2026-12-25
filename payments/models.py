@@ -42,6 +42,17 @@ class Invoice(TenantScopedModel):
         related_name="invoices_discounted",
         editable=False,
     )
+    offer = models.ForeignKey(
+        "plans.Offer",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="invoices",
+        editable=False,
+    )
+    offer_name = models.CharField(max_length=120, blank=True)
+    regular_price = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
+    final_price = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
     waived_amount = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
@@ -79,6 +90,14 @@ class Invoice(TenantScopedModel):
             models.CheckConstraint(
                 condition=models.Q(discount_amount__gte=0),
                 name="invoice_discount_amount_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(regular_price__gte=0),
+                name="invoice_regular_price_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(final_price__gte=0),
+                name="invoice_final_price_not_negative",
             ),
             models.CheckConstraint(
                 condition=models.Q(amount_paid__gte=0),

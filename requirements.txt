@@ -17,3 +17,4 @@ rpds-py==2026.9.1
 sqlparse==0.6.1
 typing_extensions==4.16.0
 uritemplate==4.2.0
+cryptography==51.0.1

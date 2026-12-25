@@ -4,7 +4,7 @@ from rest_framework import serializers
 from members.models import Member
 
 from . import selectors
-from .models import Attendance, Group, GroupMember, StaffAttendance
+from .models import Attendance, Group, GroupMember, MemberCredential, StaffAttendance
 
 
 class AttendanceSerializer(serializers.ModelSerializer):
@@ -201,3 +201,41 @@ class GroupCheckInResponseSerializer(serializers.Serializer):
     already_checked_in = serializers.IntegerField()
     skipped = serializers.IntegerField()
     results = GroupCheckInResultSerializer(many=True)
+
+
+class MemberCredentialSerializer(serializers.ModelSerializer):
+    member_name = serializers.CharField(source="member.full_name", read_only=True)
+    member_code = serializers.CharField(source="member.member_code", read_only=True)
+    enrolled_by_username = serializers.CharField(source="enrolled_by.username", read_only=True)
+
+    class Meta:
+        model = MemberCredential
+        fields = [
+            "id",
+            "member",
+            "member_name",
+            "member_code",
+            "kind",
+            "label",
+            "consent_given",
+            "is_active",
+            "enrolled_by_username",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class MemberCredentialCreateSerializer(serializers.Serializer):
+    member = serializers.IntegerField()
+    kind = serializers.ChoiceField(choices=MemberCredential.Kind.choices)
+    code = serializers.CharField(max_length=500)
+    template = serializers.CharField(max_length=2000, required=False, allow_blank=True)
+    label = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    consent_given = serializers.BooleanField()
+
+
+class DeviceScanSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=MemberCredential.Kind.choices)
+    code = serializers.CharField(max_length=500)
+    override_reason = serializers.CharField(max_length=255, required=False, allow_blank=True)

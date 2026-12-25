@@ -130,3 +130,43 @@ class GroupMember(TenantScopedModel):
 
     def __str__(self):
         return f"{self.group} - {self.member}"
+
+
+class MemberCredential(TenantScopedModel):
+    """A member's fingerprint or card credential (FR-57, FR-58, FR-63)."""
+
+    class Kind(models.TextChoices):
+        FINGERPRINT = "fingerprint", "Fingerprint"
+        CARD = "card", "Card"
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="credentials"
+    )
+    kind = models.CharField(max_length=15, choices=Kind.choices)
+    label = models.CharField(max_length=80, blank=True)
+    code_hash = models.CharField(max_length=64, db_index=True)
+    template_encrypted = models.TextField(blank=True)
+    consent_given = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    enrolled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="credentials_enrolled",
+        editable=False,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "kind", "code_hash"],
+                name="unique_credential_per_tenant",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "member"]),
+            models.Index(fields=["tenant", "kind", "is_active"]),
+        ]
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.kind} credential for {self.member_id}"
