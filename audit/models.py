@@ -23,6 +23,9 @@ class AuditLog(models.Model):
         UPDATE_SETTINGS = "update_settings", "Update settings"
         EXPENSE = "expense", "Record expense"
         DISCOUNT = "discount", "Give discount"
+        ASSIGN_TRAINER = "assign_trainer", "Assign trainer"
+        REPORT_FAULT = "report_fault", "Report equipment fault"
+        RESOLVE_FAULT = "resolve_fault", "Update equipment fault"
 
     class Entity(models.TextChoices):
         STAFF = "staff", "Staff account"
@@ -34,6 +37,10 @@ class AuditLog(models.Model):
         EXPENSE = "expense", "Expense"
         PAYMENT_METHOD = "payment_method", "Payment method"
         EXPENSE_CATEGORY = "expense_category", "Expense category"
+        MEMBER = "member", "Member"
+        TRAINER = "trainer", "Trainer"
+        EQUIPMENT = "equipment", "Equipment"
+        ENQUIRY = "enquiry", "Enquiry"
 
     tenant = models.ForeignKey(
         "core.Tenant", on_delete=models.PROTECT, related_name="+", editable=False

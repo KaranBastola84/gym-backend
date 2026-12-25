@@ -30,6 +30,11 @@ class MemberListSerializer(serializers.ModelSerializer):
 class MemberDetailSerializer(serializers.ModelSerializer):
     status = serializers.CharField(read_only=True)
     photo_url = serializers.SerializerMethodField()
+    trainer_name = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_trainer_name(self, obj):
+        return obj.trainer.full_name if obj.trainer_id else None
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_photo_url(self, obj):
@@ -56,6 +61,8 @@ class MemberDetailSerializer(serializers.ModelSerializer):
             "waiver_signed",
             "waiver_signed_at",
             "leaderboard_opt_out",
+            "trainer",
+            "trainer_name",
             "status",
             "archived_at",
             "created_at",
@@ -216,3 +223,7 @@ class MemberProfileSerializer(serializers.Serializer):
             "payments": PaymentListSerializer(payments, many=True).data,
             "attendance": AttendanceSerializer(attendance, many=True).data,
         }
+
+
+class MemberTrainerSerializer(serializers.Serializer):
+    trainer = serializers.IntegerField(required=True, allow_null=True)

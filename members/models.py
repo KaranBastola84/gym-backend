@@ -28,6 +28,13 @@ class Member(TenantScopedModel):
     waiver_signed = models.BooleanField(default=False)
     waiver_signed_at = models.DateTimeField(null=True, blank=True)
     leaderboard_opt_out = models.BooleanField(default=False)
+    trainer = models.ForeignKey(
+        "trainers.Trainer",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="members",
+    )
     archived_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -7,6 +7,9 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from core.exceptions import DomainError
+from trainers.services import assign_trainer
+
 from . import selectors, services
 from .serializers import (
     MemberCreateResponseSerializer,
@@ -14,6 +17,7 @@ from .serializers import (
     MemberDetailSerializer,
     MemberListSerializer,
     MemberProfileSerializer,
+    MemberTrainerSerializer,
     MemberUpdateSerializer,
 )
 
@@ -66,7 +70,7 @@ class MemberViewSet(
 
     def get_queryset(self):
         status_filter = self.request.query_params.get("status", "active")
-        if self.action in ("retrieve", "profile", "photo"):
+        if self.action in ("retrieve", "profile", "photo", "assign_trainer"):
             status_filter = "all"
         if status_filter not in selectors.STATUS_CHOICES:
             status_filter = "active"
@@ -135,3 +139,29 @@ class MemberViewSet(
         response["X-Content-Type-Options"] = "nosniff"
         response["Content-Disposition"] = "inline"
         return response
+
+
+    @extend_schema(
+        summary="Assign or clear a personal trainer",
+        description="Pass trainer id, or null to clear (FR-31).",
+        request=MemberTrainerSerializer,
+        responses=MemberDetailSerializer,
+    )
+    @action(detail=True, methods=["post"], url_path="trainer")
+    def assign_trainer(self, request, pk=None):
+        from trainers.models import Trainer
+
+        member = self.get_object()
+        serializer = MemberTrainerSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        trainer_id = serializer.validated_data["trainer"]
+        trainer = None
+        if trainer_id is not None:
+            trainer = Trainer.all_objects.filter(
+                pk=trainer_id, tenant=member.tenant
+            ).first()
+            if trainer is None:
+                raise DomainError("Trainer not found.", code="trainer_not_found")
+        member = assign_trainer(member=member, trainer=trainer, user=request.user)
+        member = self.get_queryset().get(pk=member.pk)
+        return Response(MemberDetailSerializer(member).data)
