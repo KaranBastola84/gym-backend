@@ -155,6 +155,21 @@ class PlatformApiTests(TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_platform_owner_has_no_django_admin_access(self):
+        self.assertTrue(self.owner.is_superuser)
+        self.assertFalse(self.owner.is_staff)
+
+        client = APIClient()
+        client.force_login(self.owner)
+        response = client.get("/admin/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login/", response["Location"])
+
+    def test_gym_admin_is_not_a_platform_owner(self):
+        self.assertFalse(self.admin_a.is_superuser)
+        self.assertFalse(self.admin_a.is_staff)
+
     def test_duplicate_slug_is_rejected(self):
         response = self.client.post(
             "/api/platform/gyms/", {"name": "Copy", "slug": "gym-a"}, format="json"

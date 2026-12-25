@@ -5,8 +5,18 @@ from django.db import models
 
 class UserManager(DjangoUserManager):
     def create_superuser(self, username, email=None, password=None, **extra_fields):
+        """Create the platform owner without Django admin access.
+
+        Platform owners manage gyms in the app. They must not edit gym data
+        through Django admin, so is_staff stays off by default.
+        """
         extra_fields.setdefault("role", User.Role.ADMIN)
-        return super().create_superuser(username, email, password, **extra_fields)
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", True)
+        extra_fields.setdefault("is_active", True)
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("Superuser must have is_superuser=True.")
+        return self._create_user(username, email, password, **extra_fields)
 
 
 class User(AbstractUser):
