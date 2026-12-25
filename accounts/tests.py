@@ -316,6 +316,40 @@ class StaffManagementTests(AccountTestMixin, TestCase):
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.is_active)
 
+    def test_admin_cannot_deactivate_or_downgrade_last_active_admin(self):
+        deactivate = self.admin_client.post(f"/api/accounts/staff/{self.admin.id}/deactivate/")
+        downgrade = self.admin_client.patch(
+            f"/api/accounts/staff/{self.admin.id}/", {"role": "staff"}, format="json"
+        )
+
+        self.assertEqual(deactivate.status_code, 400)
+        self.assertEqual(deactivate.data["code"], "self_deactivation_not_allowed")
+        self.assertEqual(downgrade.status_code, 400)
+        self.assertEqual(downgrade.data["code"], "last_admin_protected")
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.role, User.Role.ADMIN)
+        self.assertTrue(self.admin.is_active)
+
+    def test_admin_can_deactivate_another_admin(self):
+        second_admin = self.make_user("admin-second", self.tenant, User.Role.ADMIN)
+
+        response = self.admin_client.post(f"/api/accounts/staff/{second_admin.id}/deactivate/")
+
+        self.assertEqual(response.status_code, 200)
+        second_admin.refresh_from_db()
+        self.assertFalse(second_admin.is_active)
+
+    def test_admin_can_downgrade_another_admin(self):
+        second_admin = self.make_user("admin-second", self.tenant, User.Role.ADMIN)
+
+        response = self.admin_client.patch(
+            f"/api/accounts/staff/{second_admin.id}/", {"role": "staff"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        second_admin.refresh_from_db()
+        self.assertEqual(second_admin.role, User.Role.STAFF)
+
     def test_deactivate_blocks_login_and_ends_sessions(self):
         staff_client, _ = self.login("staff-a")
 

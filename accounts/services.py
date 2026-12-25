@@ -98,6 +98,37 @@ def create_staff(*, data, actor):
     return user
 
 
+def check_admin_remains(user, *, new_is_active=None, new_role=None):
+    """Block a change that leaves the gym with no active admin."""
+    if (
+        user.role != User.Role.ADMIN
+        or not user.is_active
+        or user.is_superuser
+        or user.tenant_id is None
+    ):
+        return
+    loses_admin = (new_is_active is False) or (
+        new_role is not None and new_role != User.Role.ADMIN
+    )
+    if not loses_admin:
+        return
+    others = (
+        User.objects.filter(
+            tenant_id=user.tenant_id,
+            role=User.Role.ADMIN,
+            is_active=True,
+            is_superuser=False,
+        )
+        .exclude(pk=user.pk)
+        .exists()
+    )
+    if not others:
+        raise DomainError(
+            "This is the last active admin of the gym. Add another admin first.",
+            code="last_admin_protected",
+        )
+
+
 def update_staff(*, user, data, actor):
     data = dict(data)
     if user == actor and data.get("is_active") is False:
@@ -106,6 +137,11 @@ def update_staff(*, user, data, actor):
             code="self_deactivation_not_allowed",
             errors={"is_active": ["You cannot deactivate your own account."]},
         )
+    check_admin_remains(
+        user,
+        new_is_active=data.get("is_active"),
+        new_role=data.get("role"),
+    )
     with transaction.atomic():
         for field, value in data.items():
             setattr(user, field, value)
@@ -129,6 +165,7 @@ def deactivate_staff(*, user, actor):
             "You cannot deactivate your own account.",
             code="self_deactivation_not_allowed",
         )
+    check_admin_remains(user)
     with transaction.atomic():
         user.is_active = False
         user.save(update_fields=["is_active"])

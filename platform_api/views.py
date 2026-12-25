@@ -112,14 +112,20 @@ class PlatformGymViewSet(
         parameters=USER_Parameters,
     ),
     retrieve=extend_schema(summary="Get one account"),
+    deactivate=extend_schema(summary="Deactivate a gym account"),
+    activate=extend_schema(summary="Activate a gym account"),
 )
 class PlatformUserViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
-    """Every account on the platform, so the owner can see all gyms at once."""
+    """Every account on the platform, so the owner can see all gyms at once.
+
+    The owner can also deactivate and reactivate gym accounts, so a gym can
+    never be permanently locked out of its own admin panel.
+    """
 
     permission_classes = [IsAuthenticated, IsSuperUser]
-    http_method_names = ["get", "head", "options"]
+    http_method_names = ["get", "post", "head", "options"]
     serializer_class = PlatformUserSerializer
 
     def get_queryset(self):
@@ -130,3 +136,15 @@ class PlatformUserViewSet(
             is_active=params.get("is_active"),
             search=params.get("search"),
         )
+
+    @extend_schema(request=None, responses=PlatformUserSerializer)
+    @action(detail=True, methods=["post"])
+    def deactivate(self, request, pk=None):
+        user = services.deactivate_gym_user(user=self.get_object(), actor=request.user)
+        return Response(PlatformUserSerializer(user).data)
+
+    @extend_schema(request=None, responses=PlatformUserSerializer)
+    @action(detail=True, methods=["post"])
+    def activate(self, request, pk=None):
+        user = services.activate_gym_user(user=self.get_object(), actor=request.user)
+        return Response(PlatformUserSerializer(user).data)

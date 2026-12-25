@@ -111,6 +111,67 @@ class PlatformApiTests(TestCase):
         self.assertEqual(response.data["count"], 1)
         self.assertEqual([user["username"] for user in response.data["results"]], ["admin-b"])
 
+    def test_owner_deactivates_and_activates_a_gym_admin(self):
+        admin_client = self.client_for(self.admin_a)
+
+        deactivated = self.client.post(f"/api/platform/users/{self.admin_a.id}/deactivate/")
+        old_session = admin_client.get("/api/accounts/auth/me/")
+        relogin = APIClient().post(
+            "/api/accounts/auth/login/",
+            {"username": "admin-a", "password": PASSWORD},
+            format="json",
+        )
+
+        self.assertEqual(deactivated.status_code, 200)
+        self.assertFalse(deactivated.data["is_active"])
+        self.admin_a.refresh_from_db()
+        self.assertFalse(self.admin_a.is_active)
+        self.assertEqual(old_session.status_code, 401)
+        self.assertEqual(relogin.status_code, 400)
+        self.assertEqual(relogin.data["code"], "inactive")
+
+        activated = self.client.post(f"/api/platform/users/{self.admin_a.id}/activate/")
+        self.assertEqual(activated.status_code, 200)
+        self.assertTrue(activated.data["is_active"])
+        self.admin_a.refresh_from_db()
+        self.assertTrue(self.admin_a.is_active)
+        self.assertEqual(
+            APIClient()
+            .post(
+                "/api/accounts/auth/login/",
+                {"username": "admin-a", "password": PASSWORD},
+                format="json",
+            )
+            .status_code,
+            200,
+        )
+
+    def test_owner_cannot_deactivate_self_or_another_owner(self):
+        other_owner = User.objects.create_superuser(
+            username="owner-2", email="owner-2@example.com", password=PASSWORD
+        )
+
+        self_deactivate = self.client.post(f"/api/platform/users/{self.owner.id}/deactivate/")
+        other_deactivate = self.client.post(
+            f"/api/platform/users/{other_owner.id}/deactivate/"
+        )
+
+        self.assertEqual(self_deactivate.status_code, 400)
+        self.assertEqual(self_deactivate.data["code"], "platform_account_protected")
+        self.assertEqual(other_deactivate.status_code, 400)
+        self.assertEqual(other_deactivate.data["code"], "platform_account_protected")
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.is_active)
+
+    def test_gym_admin_cannot_deactivate_accounts_via_platform_api(self):
+        admin_client = self.client_for(self.admin_a)
+
+        response = admin_client.post(f"/api/platform/users/{self.admin_b.id}/deactivate/")
+
+        self.assertEqual(response.status_code, 403)
+        self.admin_b.refresh_from_db()
+        self.assertTrue(self.admin_b.is_active)
+
     def test_owner_filters_and_reads_one_gym_and_account(self):
         self.make_user("staff-a", self.gym_a)
         self.make_user("inactive-a", self.gym_a).is_active = False
