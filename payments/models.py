@@ -16,6 +16,7 @@ class Invoice(TenantScopedModel):
         NEW = "new", "New membership"
         RENEWAL = "renewal", "Renewal"
         UPGRADE = "upgrade", "Upgrade"
+        SALE = "sale", "Shop sale"
 
     number = models.CharField(max_length=20, editable=False)
     member = models.ForeignKey("members.Member", on_delete=models.PROTECT, related_name="invoices")

@@ -41,6 +41,7 @@ class AuditLog(models.Model):
         TRAINER = "trainer", "Trainer"
         EQUIPMENT = "equipment", "Equipment"
         ENQUIRY = "enquiry", "Enquiry"
+        SALE = "sale", "Shop sale"
 
     tenant = models.ForeignKey(
         "core.Tenant", on_delete=models.PROTECT, related_name="+", editable=False

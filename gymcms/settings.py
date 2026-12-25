@@ -83,6 +83,8 @@ INSTALLED_APPS = [
     "equipment.apps.EquipmentConfig",
     "enquiries.apps.EnquiriesConfig",
     "landing.apps.LandingConfig",
+    "classes.apps.ClassesConfig",
+    "shop.apps.ShopConfig",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
