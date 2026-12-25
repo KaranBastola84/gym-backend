@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib.auth import password_validation
 from django.db import transaction
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import LoginActivity, User
@@ -13,6 +14,12 @@ LOCKOUT_MINUTES = 15
 
 class UserSerializer(serializers.ModelSerializer):
     """Profile data. Role and status are controlled by admins only."""
+
+    tenant_slug = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_tenant_slug(self, obj):
+        return obj.tenant.slug if obj.tenant_id else None
 
     class Meta:
         model = User
@@ -26,8 +33,17 @@ class UserSerializer(serializers.ModelSerializer):
             "is_active",
             "last_login",
             "date_joined",
+            "tenant_slug",
         ]
-        read_only_fields = ["id", "username", "role", "is_active", "last_login", "date_joined"]
+        read_only_fields = [
+            "id",
+            "username",
+            "role",
+            "is_active",
+            "last_login",
+            "date_joined",
+            "tenant_slug",
+        ]
 
 
 class StaffSerializer(serializers.ModelSerializer):
